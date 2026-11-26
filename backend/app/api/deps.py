@@ -25,6 +25,14 @@ def get_current_admin(credentials: HTTPAuthorizationCredentials = Security(secur
             headers={"WWW-Authenticate": "Bearer"},
         )
     
+    jti = payload.get("jti")
+    if jti and repository.is_token_revoked(jti):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has been revoked. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     admin = repository.get_admin_by_username(username)
     if not admin:
         raise HTTPException(
@@ -38,7 +46,17 @@ def get_current_admin(credentials: HTTPAuthorizationCredentials = Security(secur
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin account is inactive. Contact Lead Administrator.",
         )
-    
+
+    tokens_valid_after = admin.get("tokens_valid_after")
+    if tokens_valid_after is not None:
+        iat = payload.get("iat")
+        if iat is None or float(iat) <= float(tokens_valid_after):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session expired due to password change. Please sign in again.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
     return admin
 
 def require_superadmin(current_admin: Dict[str, Any] = Depends(get_current_admin)) -> Dict[str, Any]:

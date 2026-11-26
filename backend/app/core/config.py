@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     
     # Database
     DATABASE_PATH: str = os.path.join(BACKEND_DIR, "lensframe.db")
+    DATABASE_URL: str = ""  # PostgreSQL connection string for production (e.g. Supabase / Render Postgres)
+    DATABASE_POOL_SIZE: int = 5
+    DATABASE_MAX_OVERFLOW: int = 10
+    DATABASE_TIMEOUT_SECONDS: int = 30
     
     # Security
     JWT_SECRET: str = "lensframe-super-secret-key-change-in-production-2026-secure-token"
@@ -38,6 +42,7 @@ class Settings(BaseSettings):
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     NOTIFY_EMAIL: str = "arjun@lensframe.com"
+
 
     # Environment
     ENVIRONMENT: str = "development"
@@ -80,11 +85,30 @@ class Settings(BaseSettings):
             errors.append("Production deployment requires an explicitly configured INITIAL_ADMIN_PASSWORD.")
         elif self.INITIAL_ADMIN_PASSWORD in KNOWN_INSECURE_PASSWORDS:
             errors.append("Production deployment requires an explicitly configured, non-default INITIAL_ADMIN_PASSWORD.")
-        elif len(self.INITIAL_ADMIN_PASSWORD) < 8:
-            errors.append("INITIAL_ADMIN_PASSWORD must be at least 8 characters in production.")
+        elif not validate_password_strength(self.INITIAL_ADMIN_PASSWORD):
+            errors.append("INITIAL_ADMIN_PASSWORD must be at least 12 characters and contain uppercase, lowercase, digit, and special character.")
 
         if self.DEBUG is True:
             errors.append("DEBUG must be set to False in production.")
+
+        if not self.CORS_ORIGINS or not self.CORS_ORIGINS.strip():
+            errors.append("Production deployment requires explicitly configured CORS_ORIGINS.")
+        elif "*" in self.cors_list:
+            errors.append("Wildcard '*' in CORS_ORIGINS is prohibited in production when credentials are enabled.")
+
+        # Production Database Validation
+        if not self.DATABASE_URL or not self.DATABASE_URL.strip():
+            errors.append("Production deployment requires an explicitly configured DATABASE_URL.")
+        else:
+            db_url_clean = self.DATABASE_URL.strip()
+            if db_url_clean.lower().startswith("sqlite"):
+                errors.append("Production DATABASE_URL cannot be SQLite. Managed PostgreSQL is required.")
+            elif "://" not in db_url_clean:
+                errors.append(f"Invalid DATABASE_URL format '{db_url_clean}'. Expected PostgreSQL URL.")
+            else:
+                db_scheme = db_url_clean.split("://")[0].lower()
+                if db_scheme not in ["postgresql", "postgres"]:
+                    errors.append(f"Production DATABASE_URL must use PostgreSQL scheme ('postgresql://' or 'postgres://'), got '{db_scheme}'.")
 
         if errors:
             raise ValueError("Production Configuration Security Errors:\n- " + "\n- ".join(errors))
@@ -92,5 +116,24 @@ class Settings(BaseSettings):
     @property
     def cors_list(self) -> List[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+
+SPECIAL_CHARACTERS = set('!@#$%^&*(),.?":{}|<>\\-_+=~`[]/\\;')
+
+def validate_password_strength(password: str) -> bool:
+    """Validate password meets strict security policy:
+    - Minimum 12 characters.
+    - At least one uppercase character.
+    - At least one lowercase character.
+    - At least one digit.
+    - At least one special character.
+    """
+    if not password or not isinstance(password, str) or len(password) < 12:
+        return False
+    has_upper = any(c.isupper() for c in password)
+    has_lower = any(c.islower() for c in password)
+    has_digit = any(c.isdigit() for c in password)
+    has_special = any(c in SPECIAL_CHARACTERS for c in password)
+    return has_upper and has_lower and has_digit and has_special
 
 settings = Settings()

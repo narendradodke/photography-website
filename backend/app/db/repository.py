@@ -1,10 +1,15 @@
 import csv
 import io
 import json
+import logging
+import os
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from app.db.database import get_db_connection
+
+logger = logging.getLogger("lensframe.repository")
 
 def _row_to_dict(row) -> Optional[Dict[str, Any]]:
     if row is None:
@@ -81,9 +86,13 @@ def update_admin(admin_id: int, updates: Dict[str, Any]) -> bool:
     conn.close()
     return True
 
-def update_admin_password(admin_id: int, password_hash: str) -> bool:
+def update_admin_password(admin_id: int, password_hash: str, tokens_valid_after: Optional[float] = None) -> bool:
     conn = get_db_connection()
-    conn.execute("UPDATE admins SET password_hash = ? WHERE id = ?;", (password_hash, admin_id))
+    valid_after = round(tokens_valid_after if tokens_valid_after is not None else time.time(), 6)
+    conn.execute(
+        "UPDATE admins SET password_hash = ?, tokens_valid_after = ? WHERE id = ?;",
+        (password_hash, valid_after, admin_id),
+    )
     conn.commit()
     conn.close()
     return True
@@ -921,3 +930,139 @@ def get_dashboard_stats() -> Dict[str, Any]:
         "recent_activity": recent_activity,
         "monthly_bookings": monthly_stats,
     }
+
+# ==================== TOKEN REVOCATION (JWT BLACKLIST) ====================
+
+def revoke_token(jti: str, token_hash: str, admin_username: str, expires_at: int) -> bool:
+    """Store a revoked token identifier (jti) in the database atomically."""
+    if not jti:
+        return False
+    conn = get_db_connection()
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        conn.isolation_level = None
+        cur = conn.cursor()
+        cur.execute("PRAGMA busy_timeout = 30000;")
+        cur.execute("BEGIN IMMEDIATE;")
+        cur.execute("""
+        INSERT OR REPLACE INTO revoked_tokens (jti, token_hash, admin_username, revoked_at, expires_at)
+        VALUES (?, ?, ?, ?, ?);
+        """, (jti, token_hash, admin_username, now, int(expires_at)))
+        cur.execute("COMMIT;")
+        return True
+    except Exception:
+        try:
+            conn.execute("ROLLBACK;")
+        except Exception:
+            pass
+        raise
+    finally:
+        conn.close()
+
+def is_token_revoked(jti: str) -> bool:
+    """Check if a token jti exists in the revoked_tokens table."""
+    if not jti:
+        return False
+    conn = get_db_connection()
+    try:
+        row = conn.execute("SELECT 1 FROM revoked_tokens WHERE jti = ?;", (jti,)).fetchone()
+        return row is not None
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+def cleanup_expired_revoked_tokens() -> int:
+    """Delete expired revocation entries where expires_at has passed."""
+    conn = None
+    try:
+        conn = get_db_connection()
+        now_ts = int(datetime.now(timezone.utc).timestamp())
+        cur = conn.cursor()
+        cur.execute("DELETE FROM revoked_tokens WHERE expires_at < ?;", (now_ts,))
+        deleted = cur.rowcount
+        conn.commit()
+        return deleted
+    except Exception:
+        return 0
+    finally:
+        if conn:
+            conn.close()
+
+
+# ==================== PERSISTENT RATE LIMITING ====================
+
+def check_and_record_rate_limit(key: str, max_requests: int, window_seconds: int) -> bool:
+    """Check if key is within rate limit and record the request atomically.
+    Returns True if allowed, False if exceeded.
+    Raises Exception if database is unavailable or write fails so callers can enforce fail-closed security.
+    """
+    conn = get_db_connection()
+    try:
+        conn.isolation_level = None  # Autocommit mode for explicit transaction control
+        cur = conn.cursor()
+        cur.execute("PRAGMA busy_timeout = 30000;")
+        cur.execute("BEGIN IMMEDIATE;")
+
+        now = datetime.now(timezone.utc).timestamp()
+        cutoff = now - window_seconds
+
+        # Clean older requests outside the window
+        cur.execute("DELETE FROM rate_limits WHERE timestamp < ?;", (cutoff,))
+
+        # Count requests in window
+        row = cur.execute("SELECT COUNT(*) FROM rate_limits WHERE key = ? AND timestamp >= ?;", (key, cutoff)).fetchone()
+        count = row[0] if row else 0
+
+        if count >= max_requests:
+            cur.execute("COMMIT;")
+            return False
+
+        # Record this request
+        cur.execute("INSERT INTO rate_limits (key, timestamp) VALUES (?, ?);", (key, now))
+        cur.execute("COMMIT;")
+        return True
+    except Exception:
+        try:
+            conn.execute("ROLLBACK;")
+        except Exception:
+            pass
+        raise
+    finally:
+        conn.close()
+
+def reset_rate_limit(key: str) -> None:
+    """Clear rate limit entries for a specific key (e.g., after successful login)."""
+    conn = get_db_connection()
+    try:
+        conn.isolation_level = None
+        cur = conn.cursor()
+        cur.execute("PRAGMA busy_timeout = 30000;")
+        cur.execute("BEGIN IMMEDIATE;")
+        cur.execute("DELETE FROM rate_limits WHERE key = ?;", (key,))
+        cur.execute("COMMIT;")
+    except Exception:
+        try:
+            conn.execute("ROLLBACK;")
+        except Exception:
+            pass
+        raise
+    finally:
+        conn.close()
+
+def cleanup_expired_rate_limits(max_age_seconds: int = 3600) -> int:
+    """Delete expired rate limit records older than max_age_seconds."""
+    conn = None
+    try:
+        conn = get_db_connection()
+        cutoff = datetime.now(timezone.utc).timestamp() - max_age_seconds
+        cur = conn.cursor()
+        cur.execute("DELETE FROM rate_limits WHERE timestamp < ?;", (cutoff,))
+        deleted = cur.rowcount
+        conn.commit()
+        return deleted
+    except Exception:
+        return 0
+    finally:
+        if conn:
+            conn.close()
