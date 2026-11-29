@@ -872,3 +872,38 @@ def test_postgres_pool_dead_connection_handling(tmp_path):
         settings.DATABASE_PATH = orig_db_path
         settings.DATABASE_URL = orig_db_url
 
+
+def test_no_hardcoded_secret_or_admin_password_defaults(tmp_path):
+    from app.core.config import Settings
+    from app.db import database
+
+    prod_settings = Settings(ENVIRONMENT="production", _env_file=None)
+    assert prod_settings.JWT_SECRET == ""
+    assert prod_settings.INITIAL_ADMIN_PASSWORD == ""
+    with pytest.raises(ValueError):
+        prod_settings.validate_production_config()
+
+    placeholder_settings = Settings(
+        ENVIRONMENT="production",
+        JWT_SECRET="<REQUIRED_GENERATE_RANDOM_32_PLUS_CHAR_SECRET>",
+        INITIAL_ADMIN_PASSWORD="<REQUIRED_SET_STRONG_INITIAL_ADMIN_PASSWORD>",
+        DEBUG=False,
+        DATABASE_URL="postgresql://user:pass@localhost:5432/lensframe_prod",
+        _env_file=None,
+    )
+    with pytest.raises(ValueError) as exc_ph:
+        placeholder_settings.validate_production_config()
+    assert "non-default JWT_SECRET" in str(exc_ph.value)
+    assert "non-default INITIAL_ADMIN_PASSWORD" in str(exc_ph.value)
+
+    orig_db = settings.DATABASE_PATH
+    orig_pw = settings.INITIAL_ADMIN_PASSWORD
+    try:
+        settings.DATABASE_PATH = str(tmp_path / "empty_bootstrap.db")
+        settings.INITIAL_ADMIN_PASSWORD = ""
+        with pytest.raises(RuntimeError, match="INITIAL_ADMIN_PASSWORD must be configured"):
+            database.init_db()
+    finally:
+        settings.DATABASE_PATH = orig_db
+        settings.INITIAL_ADMIN_PASSWORD = orig_pw
+

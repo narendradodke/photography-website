@@ -250,7 +250,13 @@ def init_db():
     # Seed initial Admin if table is empty
     cursor.execute("SELECT COUNT(*) FROM admins;")
     if cursor.fetchone()[0] == 0:
-        hashed = hash_password(settings.INITIAL_ADMIN_PASSWORD)
+        initial_pw = (settings.INITIAL_ADMIN_PASSWORD or "").strip()
+        if not initial_pw:
+            conn.close()
+            raise RuntimeError(
+                "INITIAL_ADMIN_PASSWORD must be configured before bootstrapping an empty database."
+            )
+        hashed = hash_password(initial_pw)
         cursor.execute("""
         INSERT INTO admins (username, email, password_hash, role, full_name, is_active, created_at)
         VALUES (?, ?, ?, 'superadmin', 'Lead Administrator', 1, ?);

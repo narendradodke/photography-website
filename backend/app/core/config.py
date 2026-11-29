@@ -1,6 +1,7 @@
 import os
+import secrets
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import List
+from typing import Any, List
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKEND_DIR = os.path.dirname(APP_DIR)
@@ -22,15 +23,15 @@ class Settings(BaseSettings):
     DATABASE_MAX_OVERFLOW: int = 10
     DATABASE_TIMEOUT_SECONDS: int = 30
     
-    # Security
-    JWT_SECRET: str = "lensframe-super-secret-key-change-in-production-2026-secure-token"
+    # Security (must be explicitly configured in production; ephemeral in non-production if unset)
+    JWT_SECRET: str = ""
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_HOURS: int = 24
     
-    # Default Bootstrap Admin
+    # Default Bootstrap Admin (must be explicitly configured before bootstrapping an empty DB)
     INITIAL_ADMIN_USERNAME: str = "admin"
     INITIAL_ADMIN_EMAIL: str = "admin@lensframe.com"
-    INITIAL_ADMIN_PASSWORD: str = "LensFrame@2026!"
+    INITIAL_ADMIN_PASSWORD: str = ""
     
     # Uploads
     UPLOAD_DIR: str = os.path.join(BACKEND_DIR, "uploads")
@@ -46,6 +47,11 @@ class Settings(BaseSettings):
 
     # Environment
     ENVIRONMENT: str = "development"
+
+    def model_post_init(self, __context: Any) -> None:
+        if not self.is_production and not self.JWT_SECRET.strip():
+            # Ephemeral per-process signing key for local dev/test only; never a hardcoded fallback.
+            self.JWT_SECRET = secrets.token_urlsafe(48)
 
     @property
     def is_production(self) -> bool:
@@ -63,6 +69,7 @@ class Settings(BaseSettings):
         KNOWN_INSECURE_JWT = {
             "lensframe-super-secret-key-change-in-production-2026-secure-token",
             "replace-with-a-random-secure-secret-key-at-least-32-chars",
+            "<REQUIRED_GENERATE_RANDOM_32_PLUS_CHAR_SECRET>",
             "change-me-in-production",
             "secret",
         }
@@ -76,6 +83,7 @@ class Settings(BaseSettings):
         KNOWN_INSECURE_PASSWORDS = {
             "LensFrame@2026!",
             "ChangeThisPasswordPromptly123!",
+            "<REQUIRED_SET_STRONG_INITIAL_ADMIN_PASSWORD>",
             "admin",
             "admin123",
             "password",
