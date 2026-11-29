@@ -1,21 +1,17 @@
 import json
 import os
-import sqlite3
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any
 from app.core.config import settings
 from app.core.security import hash_password
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
 
-def get_db_connection() -> sqlite3.Connection:
-    """Create and configure a SQLite connection."""
-    os.makedirs(os.path.dirname(settings.DATABASE_PATH), exist_ok=True)
-    conn = sqlite3.connect(settings.DATABASE_PATH, timeout=20.0, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode = WAL;")
-    conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
+from app.db import engine
+
+def get_db_connection():
+    """Create and configure a database connection using the configured engine (SQLite or PostgreSQL)."""
+    return engine.get_connection()
 
 def _read_seed_json(filename: str) -> Any:
     path = os.path.join(DATA_DIR, filename)
@@ -33,25 +29,40 @@ def init_db():
     conn = get_db_connection()
     cursor = conn.cursor()
 
+    is_pg = engine.get_database_engine_type() == "postgresql"
+    id_pk = "SERIAL PRIMARY KEY" if is_pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    real_type = "DOUBLE PRECISION" if is_pg else "REAL"
+    bigint_type = "BIGINT" if is_pg else "INTEGER"
+
     # 1. Admins Table
-    cursor.execute("""
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS admins (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {id_pk},
         username TEXT UNIQUE NOT NULL,
         email TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT 'superadmin',
         full_name TEXT NOT NULL DEFAULT '',
         is_active INTEGER NOT NULL DEFAULT 1,
+        tokens_valid_after {real_type},
         created_at TEXT NOT NULL,
         last_login TEXT
     );
     """)
 
+    # Safe idempotent column migration for existing admins tables
+    if is_pg:
+        cursor.execute(f"ALTER TABLE admins ADD COLUMN IF NOT EXISTS tokens_valid_after {real_type};")
+    else:
+        cursor.execute("PRAGMA table_info(admins);")
+        existing_cols = {row[1] if not isinstance(row, dict) else row["name"] for row in cursor.fetchall()}
+        if "tokens_valid_after" not in existing_cols:
+            cursor.execute(f"ALTER TABLE admins ADD COLUMN tokens_valid_after {real_type};")
+
     # 2. Bookings Table
-    cursor.execute("""
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS bookings (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {id_pk},
         booking_id TEXT UNIQUE NOT NULL,
         full_name TEXT NOT NULL,
         phone TEXT NOT NULL,
@@ -68,9 +79,9 @@ def init_db():
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_bookings_created ON bookings(created_at);")
 
     # 3. Contacts Table
-    cursor.execute("""
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS contacts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {id_pk},
         name TEXT NOT NULL,
         email TEXT NOT NULL,
         message TEXT NOT NULL,
@@ -143,9 +154,12 @@ def init_db():
 
     # Column safety migration for existing DB
     try:
-        cursor.execute("ALTER TABLE reels ADD COLUMN cover TEXT DEFAULT '';")
-    except sqlite3.OperationalError:
-        pass
+        if is_pg:
+            cursor.execute("ALTER TABLE reels ADD COLUMN IF NOT EXISTS cover TEXT DEFAULT '';")
+        else:
+            cursor.execute("ALTER TABLE reels ADD COLUMN cover TEXT DEFAULT '';")
+    except Exception:
+        conn.rollback()
 
     # 7. Packages Table
     cursor.execute("""
@@ -191,9 +205,9 @@ def init_db():
     """)
 
     # 10. Activity Logs Table
-    cursor.execute("""
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS activity_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {id_pk},
         admin_username TEXT NOT NULL,
         action TEXT NOT NULL,
         entity_type TEXT NOT NULL,
@@ -205,6 +219,29 @@ def init_db():
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_logs_created ON activity_logs(created_at);")
 
+    # 11. Revoked Tokens Table (Server-side Token Revocation)
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS revoked_tokens (
+        jti TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL,
+        admin_username TEXT NOT NULL,
+        revoked_at TEXT NOT NULL,
+        expires_at {bigint_type} NOT NULL
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_revoked_tokens_expires ON revoked_tokens(expires_at);")
+
+    # 12. Persistent Rate Limits Table
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS rate_limits (
+        id {id_pk},
+        key TEXT NOT NULL,
+        timestamp {real_type} NOT NULL
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_rate_limits_key_time ON rate_limits(key, timestamp);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_rate_limits_timestamp ON rate_limits(timestamp);")
+
     conn.commit()
 
     # --- SEEDING (Idempotent) ---
@@ -213,7 +250,13 @@ def init_db():
     # Seed initial Admin if table is empty
     cursor.execute("SELECT COUNT(*) FROM admins;")
     if cursor.fetchone()[0] == 0:
-        hashed = hash_password(settings.INITIAL_ADMIN_PASSWORD)
+        initial_pw = (settings.INITIAL_ADMIN_PASSWORD or "").strip()
+        if not initial_pw:
+            conn.close()
+            raise RuntimeError(
+                "INITIAL_ADMIN_PASSWORD must be configured before bootstrapping an empty database."
+            )
+        hashed = hash_password(initial_pw)
         cursor.execute("""
         INSERT INTO admins (username, email, password_hash, role, full_name, is_active, created_at)
         VALUES (?, ?, ?, 'superadmin', 'Lead Administrator', 1, ?);

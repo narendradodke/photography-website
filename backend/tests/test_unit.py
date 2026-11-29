@@ -526,9 +526,11 @@ def test_production_security_validation():
     orig_jwt = settings.JWT_SECRET
     orig_pass = settings.INITIAL_ADMIN_PASSWORD
     orig_debug = settings.DEBUG
+    orig_db_url = settings.DATABASE_URL
 
     try:
         settings.ENVIRONMENT = "production"
+        settings.DATABASE_URL = "postgresql://user:pass@localhost:5432/lensframe_prod"
         assert settings.is_production is True
 
         # Case 1: Missing JWT secret
@@ -577,10 +579,18 @@ def test_production_security_validation():
             settings.validate_production_config()
         assert "DEBUG must be set to False" in str(exc5.value)
 
+        # Case 5b: Missing DATABASE_URL in production
+        settings.DEBUG = False
+        settings.DATABASE_URL = ""
+        with pytest.raises(ValueError) as exc5b:
+            settings.validate_production_config()
+        assert "explicitly configured DATABASE_URL" in str(exc5b.value)
+
         # Case 6: Valid secure production configuration passes without error
         settings.JWT_SECRET = "super-secure-production-jwt-signing-secret-key-2026-ok"
         settings.INITIAL_ADMIN_PASSWORD = "StrongUniquePassword@999"
         settings.DEBUG = False
+        settings.DATABASE_URL = "postgresql://user:pass@localhost:5432/lensframe_prod"
         settings.validate_production_config()  # Must not raise
 
     finally:
@@ -589,6 +599,7 @@ def test_production_security_validation():
         settings.JWT_SECRET = orig_jwt
         settings.INITIAL_ADMIN_PASSWORD = orig_pass
         settings.DEBUG = orig_debug
+        settings.DATABASE_URL = orig_db_url
 
     # Case 7: Development & test configuration remain usable
     assert settings.is_production is False
@@ -765,4 +776,134 @@ def test_extended_media_and_upload_security():
         assert _validate_media_magic_bytes(header, ext) is True
 
 
+def test_postgres_pool_dead_connection_handling(tmp_path):
+    from unittest.mock import MagicMock, patch
+    from app.db import engine as db_engine
+
+    class FakeConnection:
+        def __init__(self, closed: int = 0):
+            self.closed = closed
+            self.autocommit = False
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            self.closed = 1
+
+    class StatefulFakePool:
+        def __init__(self, conns):
+            self._pool = list(conns)
+            self._used = set()
+            self.discarded = []
+
+        def getconn(self):
+            if not self._pool:
+                raise RuntimeError("pool exhausted")
+            conn = self._pool.pop(0)
+            self._used.add(conn)
+            return conn
+
+        def putconn(self, conn, close=False):
+            self._used.discard(conn)
+            if close:
+                conn.close()
+                self.discarded.append(conn)
+            else:
+                self._pool.append(conn)
+
+    # 1. Healthy connection works normally without putconn(close=True)
+    healthy = FakeConnection(closed=0)
+    pool_healthy = StatefulFakePool([healthy])
+    with patch.object(db_engine, "get_database_engine_type", return_value="postgresql"), \
+         patch.object(db_engine, "_get_pg_pool", return_value=pool_healthy):
+        wrapper = db_engine.get_connection()
+        assert wrapper._conn is healthy
+        assert pool_healthy.discarded == []
+        assert healthy in pool_healthy._used
+        wrapper.close()
+        assert healthy not in pool_healthy._used
+
+    # 2. Closed connection is discarded, slot released, and replacement returned
+    dead_conn = FakeConnection(closed=1)
+    replacement = FakeConnection(closed=0)
+    pool_recover = StatefulFakePool([dead_conn, replacement])
+    with patch.object(db_engine, "get_database_engine_type", return_value="postgresql"), \
+         patch.object(db_engine, "_get_pg_pool", return_value=pool_recover):
+        wrapper = db_engine.get_connection()
+        assert wrapper._conn is replacement
+        assert dead_conn in pool_recover.discarded
+        assert dead_conn not in pool_recover._used
+        assert replacement in pool_recover._used
+        wrapper.close()
+        assert replacement not in pool_recover._used
+
+    # 3. Cleanup failure propagates meaningfully instead of being swallowed
+    failing_pool = MagicMock()
+    failing_pool.getconn.return_value = FakeConnection(closed=1)
+    failing_pool.putconn.side_effect = OSError("socket error during discard")
+    with patch.object(db_engine, "get_database_engine_type", return_value="postgresql"), \
+         patch.object(db_engine, "_get_pg_pool", return_value=failing_pool):
+        with pytest.raises(RuntimeError, match="Failed to discard closed PostgreSQL connection"):
+            db_engine.get_connection()
+
+    # 4. Repeated closed connections stop at bounded retry limit (no infinite loop)
+    dead_conns = [FakeConnection(closed=1), FakeConnection(closed=1), FakeConnection(closed=1), FakeConnection(closed=0)]
+    pool_exhausted = StatefulFakePool(dead_conns)
+    with patch.object(db_engine, "get_database_engine_type", return_value="postgresql"), \
+         patch.object(db_engine, "_get_pg_pool", return_value=pool_exhausted):
+        with pytest.raises(RuntimeError, match="repeatedly returned closed connections"):
+            db_engine.get_connection()
+        assert len(pool_exhausted.discarded) == 3
+        assert len(pool_exhausted._used) == 0
+
+    # 5. SQLite connection behavior remains unchanged
+    orig_db_path = settings.DATABASE_PATH
+    orig_db_url = settings.DATABASE_URL
+    try:
+        settings.DATABASE_URL = ""
+        settings.DATABASE_PATH = str(tmp_path / "sqlite_preserved.db")
+        sqlite_conn = db_engine.get_connection()
+        assert isinstance(sqlite_conn, db_engine.SQLiteConnectionWrapper)
+        row = sqlite_conn.execute("SELECT 1;").fetchone()
+        assert row[0] == 1
+        sqlite_conn.close()
+    finally:
+        settings.DATABASE_PATH = orig_db_path
+        settings.DATABASE_URL = orig_db_url
+
+
+def test_no_hardcoded_secret_or_admin_password_defaults(tmp_path):
+    from app.core.config import Settings
+    from app.db import database
+
+    prod_settings = Settings(ENVIRONMENT="production", _env_file=None)
+    assert prod_settings.JWT_SECRET == ""
+    assert prod_settings.INITIAL_ADMIN_PASSWORD == ""
+    with pytest.raises(ValueError):
+        prod_settings.validate_production_config()
+
+    placeholder_settings = Settings(
+        ENVIRONMENT="production",
+        JWT_SECRET="<REQUIRED_GENERATE_RANDOM_32_PLUS_CHAR_SECRET>",
+        INITIAL_ADMIN_PASSWORD="<REQUIRED_SET_STRONG_INITIAL_ADMIN_PASSWORD>",
+        DEBUG=False,
+        DATABASE_URL="postgresql://user:pass@localhost:5432/lensframe_prod",
+        _env_file=None,
+    )
+    with pytest.raises(ValueError) as exc_ph:
+        placeholder_settings.validate_production_config()
+    assert "non-default JWT_SECRET" in str(exc_ph.value)
+    assert "non-default INITIAL_ADMIN_PASSWORD" in str(exc_ph.value)
+
+    orig_db = settings.DATABASE_PATH
+    orig_pw = settings.INITIAL_ADMIN_PASSWORD
+    try:
+        settings.DATABASE_PATH = str(tmp_path / "empty_bootstrap.db")
+        settings.INITIAL_ADMIN_PASSWORD = ""
+        with pytest.raises(RuntimeError, match="INITIAL_ADMIN_PASSWORD must be configured"):
+            database.init_db()
+    finally:
+        settings.DATABASE_PATH = orig_db
+        settings.INITIAL_ADMIN_PASSWORD = orig_pw
 
