@@ -527,6 +527,14 @@ def test_production_security_validation():
     orig_pass = settings.INITIAL_ADMIN_PASSWORD
     orig_debug = settings.DEBUG
     orig_db_url = settings.DATABASE_URL
+    orig_storage = settings.STORAGE_BACKEND
+    orig_r2 = {
+        "R2_ACCOUNT_ID": settings.R2_ACCOUNT_ID,
+        "R2_ACCESS_KEY_ID": settings.R2_ACCESS_KEY_ID,
+        "R2_SECRET_ACCESS_KEY": settings.R2_SECRET_ACCESS_KEY,
+        "R2_BUCKET_NAME": settings.R2_BUCKET_NAME,
+        "R2_PUBLIC_BASE_URL": settings.R2_PUBLIC_BASE_URL,
+    }
 
     try:
         settings.ENVIRONMENT = "production"
@@ -586,11 +594,24 @@ def test_production_security_validation():
             settings.validate_production_config()
         assert "explicitly configured DATABASE_URL" in str(exc5b.value)
 
+        # Case 5c: Ephemeral local storage rejected in production
+        settings.DATABASE_URL = "postgresql://user:pass@localhost:5432/lensframe_prod"
+        settings.STORAGE_BACKEND = "local"
+        with pytest.raises(ValueError) as exc5c:
+            settings.validate_production_config()
+        assert "STORAGE_BACKEND='r2'" in str(exc5c.value)
+
         # Case 6: Valid secure production configuration passes without error
         settings.JWT_SECRET = "super-secure-production-jwt-signing-secret-key-2026-ok"
         settings.INITIAL_ADMIN_PASSWORD = "StrongUniquePassword@999"
         settings.DEBUG = False
         settings.DATABASE_URL = "postgresql://user:pass@localhost:5432/lensframe_prod"
+        settings.STORAGE_BACKEND = "r2"
+        settings.R2_ACCOUNT_ID = "acct123"
+        settings.R2_ACCESS_KEY_ID = "key123"
+        settings.R2_SECRET_ACCESS_KEY = "secret123"
+        settings.R2_BUCKET_NAME = "lensframe-media"
+        settings.R2_PUBLIC_BASE_URL = "https://media.example.com"
         settings.validate_production_config()  # Must not raise
 
     finally:
@@ -600,6 +621,9 @@ def test_production_security_validation():
         settings.INITIAL_ADMIN_PASSWORD = orig_pass
         settings.DEBUG = orig_debug
         settings.DATABASE_URL = orig_db_url
+        settings.STORAGE_BACKEND = orig_storage
+        for k, v in orig_r2.items():
+            setattr(settings, k, v)
 
     # Case 7: Development & test configuration remain usable
     assert settings.is_production is False

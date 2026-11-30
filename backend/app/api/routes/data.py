@@ -1,9 +1,10 @@
 import os
 import re
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from typing import Optional
 from app.services.storage_service import storage_service
+from app.services import media_storage
 from app.db import repository
 from app.core.config import settings, PROJECT_ROOT
 
@@ -114,6 +115,60 @@ def get_testimonials():
 def get_public_settings():
     return repository.get_public_settings()
 
+def _serve_download_media(
+    media_url: str,
+    prefix: str,
+    title: str,
+    fallback_id: str,
+    default_mime: str,
+    not_found_detail: str,
+):
+    """Serve a local media file or a trusted R2 object as a downloadable attachment."""
+    resolved_path = _resolve_safe_media_path(media_url)
+    if resolved_path:
+        filename = _format_download_filename(prefix, title or fallback_id, resolved_path)
+        _, ext = os.path.splitext(resolved_path)
+        media_type = MIME_TYPES.get(ext.lower(), default_mime)
+        return FileResponse(
+            path=resolved_path,
+            filename=filename,
+            media_type=media_type,
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    r2_key = media_storage.is_trusted_r2_url(media_url)
+    if r2_key:
+        try:
+            body, content_type, content_length = media_storage.open_r2_download_stream(r2_key)
+        except media_storage.MediaStorageError:
+            raise HTTPException(status_code=404, detail=not_found_detail) from None
+
+        filename = _format_download_filename(prefix, title or fallback_id, r2_key)
+        headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+        if content_length is not None:
+            headers["Content-Length"] = str(content_length)
+
+        def _iter_chunks():
+            try:
+                while True:
+                    chunk = body.read(64 * 1024)
+                    if not chunk:
+                        break
+                    yield chunk
+            finally:
+                close_fn = getattr(body, "close", None)
+                if callable(close_fn):
+                    close_fn()
+
+        return StreamingResponse(
+            _iter_chunks(),
+            media_type=content_type or default_mime,
+            headers=headers,
+        )
+
+    raise HTTPException(status_code=404, detail=not_found_detail)
+
+
 @router.get("/download/portfolio/{item_id}")
 def download_portfolio_photo(item_id: str):
     item = repository.get_portfolio_item(item_id)
@@ -125,20 +180,13 @@ def download_portfolio_photo(item_id: str):
     if not item:
         raise HTTPException(status_code=404, detail="Portfolio photo not found")
 
-    image_path_str = item.get("image") or ""
-    resolved_path = _resolve_safe_media_path(image_path_str)
-    if not resolved_path:
-        raise HTTPException(status_code=404, detail="High-resolution image file not found on server")
-
-    filename = _format_download_filename("portfolio", item.get("title", item_id), resolved_path)
-    _, ext = os.path.splitext(resolved_path)
-    media_type = MIME_TYPES.get(ext.lower(), "application/octet-stream")
-
-    return FileResponse(
-        path=resolved_path,
-        filename=filename,
-        media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    return _serve_download_media(
+        media_url=item.get("image") or "",
+        prefix="portfolio",
+        title=item.get("title", item_id),
+        fallback_id=item_id,
+        default_mime="application/octet-stream",
+        not_found_detail="High-resolution image file not found on server",
     )
 
 @router.get("/download/reel/{reel_id}")
@@ -147,20 +195,13 @@ def download_reel_video(reel_id: str):
     if not reel:
         raise HTTPException(status_code=404, detail="Reel not found")
 
-    video_path_str = reel.get("video_url") or reel.get("videoUrl") or ""
-    resolved_path = _resolve_safe_media_path(video_path_str)
-    if not resolved_path:
-        raise HTTPException(status_code=404, detail="Video file not available for download on server")
-
-    filename = _format_download_filename("reel", reel.get("title", reel_id), resolved_path)
-    _, ext = os.path.splitext(resolved_path)
-    media_type = MIME_TYPES.get(ext.lower(), "video/mp4")
-
-    return FileResponse(
-        path=resolved_path,
-        filename=filename,
-        media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    return _serve_download_media(
+        media_url=reel.get("video_url") or reel.get("videoUrl") or "",
+        prefix="reel",
+        title=reel.get("title", reel_id),
+        fallback_id=reel_id,
+        default_mime="video/mp4",
+        not_found_detail="Video file not available for download on server",
     )
 
 @router.get("/download/album/{album_id}")
@@ -189,17 +230,11 @@ def download_album_media(album_id: str, image_url: Optional[str] = Query(None)):
             )
         target_img = clean_req_url
 
-    resolved_path = _resolve_safe_media_path(target_img)
-    if not resolved_path:
-        raise HTTPException(status_code=404, detail="Album image file not found on server")
-
-    filename = _format_download_filename("album", album.get("title", album_id), resolved_path)
-    _, ext = os.path.splitext(resolved_path)
-    media_type = MIME_TYPES.get(ext.lower(), "image/jpeg")
-
-    return FileResponse(
-        path=resolved_path,
-        filename=filename,
-        media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    return _serve_download_media(
+        media_url=target_img,
+        prefix="album",
+        title=album.get("title", album_id),
+        fallback_id=album_id,
+        default_mime="image/jpeg",
+        not_found_detail="Album image file not found on server",
     )
