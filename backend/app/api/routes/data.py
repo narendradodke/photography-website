@@ -115,6 +115,37 @@ def get_testimonials():
 def get_public_settings():
     return repository.get_public_settings()
 
+def _streaming_attachment_response(
+    body,
+    content_type: Optional[str],
+    content_length: Optional[int],
+    filename: str,
+    default_mime: str,
+) -> StreamingResponse:
+    """Stream a remote storage object to the client as an attachment download."""
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    if content_length is not None:
+        headers["Content-Length"] = str(content_length)
+
+    def _iter_chunks():
+        try:
+            while True:
+                chunk = body.read(64 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            close_fn = getattr(body, "close", None)
+            if callable(close_fn):
+                close_fn()
+
+    return StreamingResponse(
+        _iter_chunks(),
+        media_type=content_type or default_mime,
+        headers=headers,
+    )
+
+
 def _serve_download_media(
     media_url: str,
     prefix: str,
@@ -123,7 +154,7 @@ def _serve_download_media(
     default_mime: str,
     not_found_detail: str,
 ):
-    """Serve a local media file or a trusted R2 object as a downloadable attachment."""
+    """Serve a local media file, trusted R2 object, or trusted ImageKit asset as an attachment."""
     resolved_path = _resolve_safe_media_path(media_url)
     if resolved_path:
         filename = _format_download_filename(prefix, title or fallback_id, resolved_path)
@@ -144,27 +175,17 @@ def _serve_download_media(
             raise HTTPException(status_code=404, detail=not_found_detail) from None
 
         filename = _format_download_filename(prefix, title or fallback_id, r2_key)
-        headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
-        if content_length is not None:
-            headers["Content-Length"] = str(content_length)
+        return _streaming_attachment_response(body, content_type, content_length, filename, default_mime)
 
-        def _iter_chunks():
-            try:
-                while True:
-                    chunk = body.read(64 * 1024)
-                    if not chunk:
-                        break
-                    yield chunk
-            finally:
-                close_fn = getattr(body, "close", None)
-                if callable(close_fn):
-                    close_fn()
+    ik_url = media_storage.is_trusted_imagekit_url(media_url)
+    if ik_url:
+        try:
+            body, content_type, content_length = media_storage.open_imagekit_download_stream(ik_url)
+        except media_storage.MediaStorageError:
+            raise HTTPException(status_code=404, detail=not_found_detail) from None
 
-        return StreamingResponse(
-            _iter_chunks(),
-            media_type=content_type or default_mime,
-            headers=headers,
-        )
+        filename = _format_download_filename(prefix, title or fallback_id, ik_url)
+        return _streaming_attachment_response(body, content_type, content_length, filename, default_mime)
 
     raise HTTPException(status_code=404, detail=not_found_detail)
 
