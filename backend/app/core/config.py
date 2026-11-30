@@ -36,12 +36,15 @@ class Settings(BaseSettings):
     # Uploads & Object Storage
     UPLOAD_DIR: str = os.path.join(BACKEND_DIR, "uploads")
     MAX_UPLOAD_SIZE_MB: int = 25
-    STORAGE_BACKEND: str = "local"  # "local" (development) or "r2" (Cloudflare R2 production)
+    STORAGE_BACKEND: str = "local"  # "local" (development), "r2", or "imagekit"
     R2_ACCOUNT_ID: str = ""
     R2_ACCESS_KEY_ID: str = ""
     R2_SECRET_ACCESS_KEY: str = ""
     R2_BUCKET_NAME: str = ""
     R2_PUBLIC_BASE_URL: str = ""
+    IMAGEKIT_PUBLIC_KEY: str = ""
+    IMAGEKIT_PRIVATE_KEY: str = ""
+    IMAGEKIT_URL_ENDPOINT: str = ""
     
     # Notification & Mail
     SMTP_HOST: str = "smtp.gmail.com"
@@ -124,26 +127,40 @@ class Settings(BaseSettings):
                 if db_scheme not in ["postgresql", "postgres"]:
                     errors.append(f"Production DATABASE_URL must use PostgreSQL scheme ('postgresql://' or 'postgres://'), got '{db_scheme}'.")
 
-        # Object Storage Validation (production must use Cloudflare R2, never ephemeral local disk)
+        # Object Storage Validation (production must use persistent remote storage: R2 or ImageKit)
         storage_backend = (self.STORAGE_BACKEND or "").strip().lower()
-        r2_fields = {
-            "R2_ACCOUNT_ID": self.R2_ACCOUNT_ID,
-            "R2_ACCESS_KEY_ID": self.R2_ACCESS_KEY_ID,
-            "R2_SECRET_ACCESS_KEY": self.R2_SECRET_ACCESS_KEY,
-            "R2_BUCKET_NAME": self.R2_BUCKET_NAME,
-            "R2_PUBLIC_BASE_URL": self.R2_PUBLIC_BASE_URL,
-        }
-        if storage_backend != "r2":
+        if storage_backend not in {"r2", "imagekit"}:
             errors.append(
-                f"Production deployment requires STORAGE_BACKEND='r2' for persistent Cloudflare R2 media storage (got '{self.STORAGE_BACKEND}')."
+                f"Production deployment requires STORAGE_BACKEND='r2' or 'imagekit' for persistent media storage (got '{self.STORAGE_BACKEND}')."
             )
-        for env_name, val in r2_fields.items():
-            cleaned_val = (val or "").strip()
-            if not cleaned_val or cleaned_val.startswith("<REQUIRED"):
-                errors.append(f"Production deployment requires a valid {env_name} when STORAGE_BACKEND='r2'.")
-        pub_url = (self.R2_PUBLIC_BASE_URL or "").strip()
-        if pub_url and not pub_url.startswith("https://"):
-            errors.append("R2_PUBLIC_BASE_URL must use 'https://' in production.")
+        elif storage_backend == "r2":
+            r2_fields = {
+                "R2_ACCOUNT_ID": self.R2_ACCOUNT_ID,
+                "R2_ACCESS_KEY_ID": self.R2_ACCESS_KEY_ID,
+                "R2_SECRET_ACCESS_KEY": self.R2_SECRET_ACCESS_KEY,
+                "R2_BUCKET_NAME": self.R2_BUCKET_NAME,
+                "R2_PUBLIC_BASE_URL": self.R2_PUBLIC_BASE_URL,
+            }
+            for env_name, val in r2_fields.items():
+                cleaned_val = (val or "").strip()
+                if not cleaned_val or cleaned_val.startswith("<REQUIRED"):
+                    errors.append(f"Production deployment requires a valid {env_name} when STORAGE_BACKEND='r2'.")
+            pub_url = (self.R2_PUBLIC_BASE_URL or "").strip()
+            if pub_url and not pub_url.startswith("https://"):
+                errors.append("R2_PUBLIC_BASE_URL must use 'https://' in production.")
+        elif storage_backend == "imagekit":
+            ik_fields = {
+                "IMAGEKIT_PUBLIC_KEY": self.IMAGEKIT_PUBLIC_KEY,
+                "IMAGEKIT_PRIVATE_KEY": self.IMAGEKIT_PRIVATE_KEY,
+                "IMAGEKIT_URL_ENDPOINT": self.IMAGEKIT_URL_ENDPOINT,
+            }
+            for env_name, val in ik_fields.items():
+                cleaned_val = (val or "").strip()
+                if not cleaned_val or cleaned_val.startswith("<REQUIRED"):
+                    errors.append(f"Production deployment requires a valid {env_name} when STORAGE_BACKEND='imagekit'.")
+            ik_endpoint = (self.IMAGEKIT_URL_ENDPOINT or "").strip()
+            if ik_endpoint and not ik_endpoint.startswith("https://"):
+                errors.append("IMAGEKIT_URL_ENDPOINT must use 'https://' in production.")
 
         if errors:
             raise ValueError("Production Configuration Security Errors:\n- " + "\n- ".join(errors))

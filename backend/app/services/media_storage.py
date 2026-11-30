@@ -1,4 +1,4 @@
-"""Media object storage adapter supporting local disk (dev) and Cloudflare R2 (production)."""
+"""Media object storage adapter supporting local disk (dev), Cloudflare R2, and ImageKit."""
 
 import logging
 import mimetypes
@@ -9,6 +9,8 @@ from urllib.parse import urlparse
 from app.core.config import settings
 
 logger = logging.getLogger("lensframe.storage")
+
+IMAGEKIT_UPLOAD_URL = "https://upload.imagekit.io/api/v1/files/upload"
 
 MEDIA_CONTENT_TYPES: Dict[str, str] = {
     ".jpg": "image/jpeg",
@@ -26,9 +28,9 @@ class MediaStorageError(RuntimeError):
 
 
 def get_storage_backend() -> str:
-    """Return active storage backend ('local' or 'r2')."""
+    """Return active storage backend ('local', 'r2', or 'imagekit')."""
     backend = (getattr(settings, "STORAGE_BACKEND", "local") or "local").strip().lower()
-    if backend not in {"local", "r2"}:
+    if backend not in {"local", "r2", "imagekit"}:
         raise MediaStorageError(f"Unsupported STORAGE_BACKEND configuration: {backend}")
     return backend
 
@@ -85,8 +87,52 @@ def get_r2_client():
         raise MediaStorageError(f"Failed to initialize R2 client ({type(exc).__name__}).") from None
 
 
+def _save_media_imagekit(file_bytes: bytes, safe_name: str, resolved_ct: str) -> str:
+    """Upload validated media bytes to ImageKit via server-side Upload API."""
+    private_key = (getattr(settings, "IMAGEKIT_PRIVATE_KEY", "") or "").strip()
+    url_endpoint = (getattr(settings, "IMAGEKIT_URL_ENDPOINT", "") or "").strip().rstrip("/")
+    if not private_key or not url_endpoint:
+        raise MediaStorageError("ImageKit storage is not fully configured.")
+
+    try:
+        import httpx
+    except ImportError:
+        raise MediaStorageError("httpx is required when STORAGE_BACKEND='imagekit'.") from None
+
+    try:
+        response = httpx.post(
+            IMAGEKIT_UPLOAD_URL,
+            auth=(private_key, ""),
+            data={
+                "fileName": safe_name,
+                "folder": "/uploads",
+                "useUniqueFileName": "false",
+            },
+            files={"file": (safe_name, file_bytes, resolved_ct)},
+            timeout=httpx.Timeout(30.0),
+        )
+    except Exception as exc:
+        logger.error("ImageKit upload request failed: %s", type(exc).__name__)
+        raise MediaStorageError(f"ImageKit upload failed ({type(exc).__name__}).") from None
+
+    if response.status_code not in {200, 201}:
+        logger.error("ImageKit upload rejected with HTTP %d", response.status_code)
+        raise MediaStorageError(f"ImageKit upload failed (HTTP {response.status_code}).")
+
+    try:
+        payload = response.json()
+    except Exception:
+        raise MediaStorageError("ImageKit upload returned an invalid response.") from None
+
+    delivery_url = (payload.get("url") or "").strip() if isinstance(payload, dict) else ""
+    if not delivery_url or not (delivery_url.startswith("https://") or delivery_url.startswith("http://")):
+        raise MediaStorageError("ImageKit upload did not return a valid delivery URL.")
+
+    return delivery_url
+
+
 def save_media(file_bytes: bytes, unique_filename: str, content_type: Optional[str] = None) -> str:
-    """Persist validated media bytes to local disk or Cloudflare R2 and return the public URL."""
+    """Persist validated media bytes to local disk, Cloudflare R2, or ImageKit and return the URL."""
     safe_name = _sanitize_object_filename(unique_filename)
     resolved_ct = content_type or guess_content_type(safe_name)
     backend = get_storage_backend()
@@ -97,6 +143,9 @@ def save_media(file_bytes: bytes, unique_filename: str, content_type: Optional[s
         with open(dest_path, "wb") as buffer:
             buffer.write(file_bytes)
         return f"/uploads/{safe_name}"
+
+    if backend == "imagekit":
+        return _save_media_imagekit(file_bytes, safe_name, resolved_ct)
 
     pub_base = (getattr(settings, "R2_PUBLIC_BASE_URL", "") or "").strip().rstrip("/")
     if not pub_base:
@@ -119,11 +168,11 @@ def save_media(file_bytes: bytes, unique_filename: str, content_type: Optional[s
     return f"{pub_base}/{object_key}"
 
 
-def is_trusted_r2_url(media_url: str) -> Optional[str]:
-    """Return the validated R2 object key if media_url belongs strictly to R2_PUBLIC_BASE_URL."""
+def _validate_trusted_prefix_url(media_url: str, base_url: str) -> Optional[str]:
+    """Validate that media_url strictly matches base_url + /uploads/<file> without SSRF or spoofing."""
     if not media_url or not isinstance(media_url, str):
         return None
-    pub_base = (getattr(settings, "R2_PUBLIC_BASE_URL", "") or "").strip().rstrip("/")
+    pub_base = (base_url or "").strip().rstrip("/")
     if not pub_base:
         return None
 
@@ -136,6 +185,9 @@ def is_trusted_r2_url(media_url: str) -> Optional[str]:
     if (
         not base_parsed.scheme
         or not base_parsed.netloc
+        or target_parsed.username
+        or target_parsed.password
+        or "@" in target_parsed.netloc
         or target_parsed.scheme.lower() != base_parsed.scheme.lower()
         or target_parsed.netloc.lower() != base_parsed.netloc.lower()
     ):
@@ -150,6 +202,88 @@ def is_trusted_r2_url(media_url: str) -> Optional[str]:
     if not object_key.startswith("uploads/") or len(object_key) <= len("uploads/"):
         return None
     return object_key
+
+
+def is_trusted_r2_url(media_url: str) -> Optional[str]:
+    """Return the validated R2 object key if media_url belongs strictly to R2_PUBLIC_BASE_URL."""
+    return _validate_trusted_prefix_url(
+        media_url,
+        getattr(settings, "R2_PUBLIC_BASE_URL", "") or "",
+    )
+
+
+def is_trusted_imagekit_url(media_url: str) -> Optional[str]:
+    """Return canonical ImageKit URL if media_url strictly matches IMAGEKIT_URL_ENDPOINT/uploads/..."""
+    endpoint = (getattr(settings, "IMAGEKIT_URL_ENDPOINT", "") or "").strip().rstrip("/")
+    object_key = _validate_trusted_prefix_url(media_url, endpoint)
+    if not object_key:
+        return None
+    return f"{endpoint}/{object_key}"
+
+
+class _HttpxStreamReader:
+    """Adapter exposing .read(size) and .close() over a streaming httpx response."""
+
+    def __init__(self, client, stream_ctx, response):
+        self._client = client
+        self._stream_ctx = stream_ctx
+        self._response = response
+        self._iter = response.iter_bytes(chunk_size=64 * 1024)
+        self._buf = bytearray()
+
+    def read(self, size: int = 65536) -> bytes:
+        while len(self._buf) < size:
+            try:
+                chunk = next(self._iter)
+            except StopIteration:
+                break
+            self._buf.extend(chunk)
+        out = bytes(self._buf[:size])
+        del self._buf[:size]
+        return out
+
+    def close(self) -> None:
+        try:
+            self._stream_ctx.__exit__(None, None, None)
+        finally:
+            self._client.close()
+
+
+def open_imagekit_download_stream(media_url: str) -> Tuple[Any, str, Optional[int]]:
+    """Fetch a trusted ImageKit media stream for attachment downloads."""
+    trusted_url = is_trusted_imagekit_url(media_url)
+    if not trusted_url:
+        raise MediaStorageError("Untrusted ImageKit media URL.")
+
+    try:
+        import httpx
+    except ImportError:
+        raise MediaStorageError("httpx is required to stream ImageKit downloads.") from None
+
+    client = httpx.Client(
+        timeout=httpx.Timeout(10.0, read=60.0),
+        follow_redirects=False,
+    )
+    stream_ctx = None
+    try:
+        stream_ctx = client.stream("GET", trusted_url)
+        response = stream_ctx.__enter__()
+    except Exception as exc:
+        client.close()
+        logger.error("ImageKit download request failed: %s", type(exc).__name__)
+        raise MediaStorageError(f"ImageKit download failed ({type(exc).__name__}).") from None
+
+    if response.status_code != 200:
+        status_code = response.status_code
+        stream_ctx.__exit__(None, None, None)
+        client.close()
+        logger.error("ImageKit download returned HTTP %d", status_code)
+        raise MediaStorageError(f"ImageKit download failed (HTTP {status_code}).")
+
+    content_type = response.headers.get("content-type") or guess_content_type(trusted_url)
+    raw_len = response.headers.get("content-length")
+    content_length = int(raw_len) if raw_len and raw_len.isdigit() else None
+    return _HttpxStreamReader(client, stream_ctx, response), content_type, content_length
 
 
 def open_r2_download_stream(object_key: str) -> Tuple[Any, str, Optional[int]]:
@@ -174,7 +308,14 @@ def open_r2_download_stream(object_key: str) -> Tuple[Any, str, Optional[int]]:
 
 
 def delete_media(media_url: str) -> bool:
-    """Delete an uploaded media file from local disk or trusted R2 storage."""
+    """Delete an uploaded media file from local disk or trusted R2 storage.
+
+    Note on ImageKit: automatic ImageKit deletion is intentionally not implemented
+    because ImageKit's Delete API requires a provider-assigned ``fileId`` rather than
+    a filename/URL, and searching by filename risks deleting the wrong asset if
+    duplicate names exist. Once a ``fileId`` column or media asset mapping table is
+    added in a future database migration, ImageKit deletion can safely use ``fileId``.
+    """
     if not media_url or not isinstance(media_url, str):
         return False
 
