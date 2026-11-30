@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { downloadReelVideo, downloadPortfolioPhoto, downloadAlbumMedia } from '../src/utils/downloadHelper.ts';
+import { buildDownloadEndpoint, downloadReelVideo, downloadPortfolioPhoto, downloadAlbumMedia } from '../src/utils/downloadHelper.ts';
 import albumsData from '../src/data/albums.json' with { type: 'json' };
 import portfolioData from '../src/data/portfolio.json' with { type: 'json' };
 import reelsData from '../src/data/reels.json' with { type: 'json' };
@@ -202,4 +202,40 @@ test('Form Validation: validates phone and email formatting correctly', () => {
   assert.strictEqual(isValidPhone('+91 98765 43210'), true);
   assert.strictEqual(isValidPhone('9876543210'), true);
   assert.strictEqual(isValidPhone('abc123'), false);
+});
+
+// 6. Hosted R2 Media & Download Endpoint URL Tests
+test('buildDownloadEndpoint: avoids duplicate /api/api prefix', () => {
+  const endpoint = buildDownloadEndpoint('/api/download/portfolio/port-1');
+  assert.ok(endpoint.endsWith('/api/download/portfolio/port-1'));
+  assert.strictEqual(endpoint.includes('/api/api'), false);
+});
+
+test('downloadReelVideo: hosted R2 mp4 URL downloads instead of opening new tab and skips HEAD', async () => {
+  lastOpenedUrl = null;
+  lastCreatedAnchor = null;
+  const requestedUrls: string[] = [];
+  const requestedMethods: string[] = [];
+  (globalThis as any).fetch = async (url: string, init?: RequestInit) => {
+    requestedUrls.push(url);
+    requestedMethods.push((init?.method || 'GET').toUpperCase());
+    return {
+      ok: true,
+      status: 200,
+      blob: async () => ({ size: 2048, type: 'video/mp4' })
+    };
+  };
+
+  const r2Reel = {
+    id: 'reel-r2-1',
+    title: 'R2 Wedding Highlight',
+    videoUrl: 'https://media.example.com/uploads/abc123def456.mp4'
+  };
+
+  const result = await downloadReelVideo(r2Reel);
+  assert.strictEqual(result.success, true);
+  assert.strictEqual(lastOpenedUrl, null, 'Hosted MP4 must not open a new tab');
+  assert.strictEqual(requestedMethods.includes('HEAD'), false, 'Must not issue HEAD pre-check');
+  assert.ok(requestedUrls.some((u) => u.endsWith('/api/download/reel/reel-r2-1')));
+  assert.strictEqual(lastCreatedAnchor?.download, 'lensframe-reel-r2-wedding-highlight.mp4');
 });

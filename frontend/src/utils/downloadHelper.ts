@@ -4,7 +4,13 @@
  * Prioritizes FastAPI secure download endpoints, with client-side blob download fallback.
  */
 
-const API_BASE = (typeof import.meta !== 'undefined' && (import.meta as any)?.env?.VITE_API_URL) || 'http://localhost:8000';
+const RAW_API_URL = (typeof import.meta !== 'undefined' && (import.meta as any)?.env?.VITE_API_URL) || 'http://localhost:8000';
+const API_BASE = RAW_API_URL.replace(/\/api\/?$/, '').replace(/\/+$/, '');
+
+export function buildDownloadEndpoint(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE}${normalizedPath}`;
+}
 
 export interface DownloadResult {
   success: boolean;
@@ -72,16 +78,11 @@ export async function downloadPortfolioPhoto(item: {
 
   const ext = item.image.endsWith('.webp') ? '.webp' : item.image.endsWith('.png') ? '.png' : '.jpg';
   const filename = sanitizeFilename(item.title, 'portfolio', ext);
-  const backendUrl = `${API_BASE}/api/download/portfolio/${item.id}`;
+  const backendUrl = buildDownloadEndpoint(`/api/download/portfolio/${item.id}`);
 
-  try {
-    const res = await fetch(backendUrl, { method: 'HEAD' });
-    if (res.ok) {
-      const ok = await triggerDirectDownload(backendUrl, filename);
-      if (ok) return { success: true, message: 'Photo downloaded successfully.' };
-    }
-  } catch {
-    // Backend offline, fallback to static image asset
+  const backendOk = await triggerDirectDownload(backendUrl, filename);
+  if (backendOk) {
+    return { success: true, message: 'Photo downloaded successfully.' };
   }
 
   const staticOk = await triggerDirectDownload(item.image, filename);
@@ -101,11 +102,12 @@ export async function downloadReelVideo(reel: {
   const rawVideo = reel.videoUrl || reel.video_url || '';
   const videoSrc = rawVideo.trim();
 
-  // Check if this reel is external-only or an Instagram link
+  // Check if this reel is external-only or an Instagram link (never treat hosted .mp4/.mov/.webm URLs as Instagram)
   const isExternalUrl = videoSrc.startsWith('http://') || videoSrc.startsWith('https://');
+  const isHostedVideoFile = /\.(mp4|mov|webm)(\?.*)?$/i.test(videoSrc);
   const isInstagram = videoSrc.includes('instagram.com') || (!videoSrc && Boolean(reel.url));
 
-  if (!videoSrc || isInstagram || isExternalUrl) {
+  if (!videoSrc || isInstagram || (isExternalUrl && !isHostedVideoFile)) {
     const externalLink = reel.url || (isExternalUrl ? videoSrc : '');
     if (externalLink) {
       window.open(externalLink, '_blank', 'noopener,noreferrer');
@@ -121,22 +123,14 @@ export async function downloadReelVideo(reel: {
     };
   }
 
-  const filename = sanitizeFilename(reel.title, 'reel', '.mp4');
-  const backendUrl = `${API_BASE}/api/download/reel/${reel.id}`;
+  const extMatch = videoSrc.match(/\.(mp4|mov|webm)(?:\?.*)?$/i);
+  const videoExt = extMatch ? `.${extMatch[1].toLowerCase()}` : '.mp4';
+  const filename = sanitizeFilename(reel.title, 'reel', videoExt);
+  const backendUrl = buildDownloadEndpoint(`/api/download/reel/${reel.id}`);
 
-  try {
-    const res = await fetch(backendUrl, { method: 'HEAD' });
-    if (res.ok) {
-      const ok = await triggerDirectDownload(backendUrl, filename);
-      if (ok) {
-        return { success: true, message: 'Reel video downloaded successfully.' };
-      }
-      return { success: false, message: 'Failed to stream video file.' };
-    } else if (res.status === 404) {
-      return { success: false, message: 'Video file is not available on server.' };
-    }
-  } catch {
-    // Backend offline, fallback to static video path directly
+  const backendOk = await triggerDirectDownload(backendUrl, filename);
+  if (backendOk) {
+    return { success: true, message: 'Reel video downloaded successfully.' };
   }
 
   // Fallback to local static video file
@@ -160,16 +154,11 @@ export async function downloadAlbumMedia(
   const filename = sanitizeFilename(album.title, 'album-spread', ext);
 
   const query = imageUrl ? `?image_url=${encodeURIComponent(imageUrl)}` : '';
-  const backendUrl = `${API_BASE}/api/download/album/${album.id}${query}`;
+  const backendUrl = buildDownloadEndpoint(`/api/download/album/${album.id}${query}`);
 
-  try {
-    const res = await fetch(backendUrl, { method: 'HEAD' });
-    if (res.ok) {
-      const ok = await triggerDirectDownload(backendUrl, filename);
-      if (ok) return { success: true, message: 'Album spread downloaded successfully.' };
-    }
-  } catch {
-    // Fallback to direct static path
+  const backendOk = await triggerDirectDownload(backendUrl, filename);
+  if (backendOk) {
+    return { success: true, message: 'Album spread downloaded successfully.' };
   }
 
   const staticOk = await triggerDirectDownload(targetImg, filename);

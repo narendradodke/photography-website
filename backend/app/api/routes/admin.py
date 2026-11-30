@@ -8,6 +8,7 @@ from app.api.deps import get_current_admin, require_superadmin
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db import repository
+from app.services import media_storage
 from app.models.admin import (
     AdminCreateRequest, AdminOut, AdminUpdateRequest,
     PortfolioCreate, PortfolioUpdate, PortfolioReorderRequest,
@@ -715,15 +716,15 @@ async def upload_media_file(
             detail=f"Corrupted or invalid {ext} file content. Magic bytes signature does not match declared extension."
         )
 
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     unique_filename = f"{uuid.uuid4().hex[:12]}{ext}"
-    dest_path = os.path.join(settings.UPLOAD_DIR, unique_filename)
-
-    with open(dest_path, "wb") as buffer:
-        buffer.write(file_bytes)
-
-    # Return public relative path
-    file_url = f"/uploads/{unique_filename}"
+    content_type = media_storage.guess_content_type(unique_filename)
+    try:
+        file_url = media_storage.save_media(file_bytes, unique_filename, content_type=content_type)
+    except media_storage.MediaStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from None
     
     repository.log_activity(
         admin_username=current_admin["username"],
