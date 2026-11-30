@@ -21,7 +21,7 @@ import re
 import sys
 from typing import Iterable, List, Optional
 import uuid
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlparse, urlunparse
 
 import pytest
 
@@ -38,8 +38,59 @@ _SCHEMA_NAME_RE = re.compile(r"^lf_test_[a-f0-9]{12}$")
 _PROJECT_REF_RE = re.compile(r"^[a-z0-9]{10,40}$")
 
 
+def _encode_url_password(url: str) -> str:
+    """Percent-encode reserved characters in the password component of a postgresql:// URL.
+
+    Python 3.14 introduced strict bracket validation in urllib.parse.urlparse
+    (CPython gh-121957): a ``[`` or ``]`` anywhere in the netloc triggers
+    ``_check_bracketed_netloc``, which then calls ``ipaddress.ip_address()`` on
+    the hostname and raises ``ValueError`` when it is not a valid IP address.
+    This affects Supabase auto-generated passwords that commonly contain ``[``,
+    ``]``, ``@``, and other reserved URI characters that must be percent-encoded
+    in a standards-compliant URL (RFC 3986 §3.2.1).
+
+    Rules:
+    - Only the password token is modified; scheme, username, host, port, path,
+      and query are returned byte-for-byte identical to the input.
+    - Already percent-encoded sequences (``%HH``) are decoded first and then
+      re-encoded to prevent double-encoding.
+    - If the URL has no userinfo section, or no ``:`` inside userinfo, the
+      original string is returned unchanged.
+    - Never prints or stores the raw password.
+    """
+    scheme_sep = "://"
+    if scheme_sep not in url:
+        return url  # malformed; let urlparse raise its own error
+    scheme_end = url.index(scheme_sep) + len(scheme_sep)
+    # Locate the end of the authority (first "/" after scheme)
+    slash_pos = url.find("/", scheme_end)
+    authority_end = slash_pos if slash_pos != -1 else len(url)
+    authority = url[scheme_end:authority_end]
+    # Use the LAST "@" to split userinfo from host (RFC 3986)
+    at_pos = authority.rfind("@")
+    if at_pos == -1:
+        return url  # no userinfo; nothing to encode
+    userinfo = authority[:at_pos]
+    colon_pos = userinfo.find(":")
+    if colon_pos == -1:
+        return url  # no password; nothing to encode
+    raw_pw = userinfo[colon_pos + 1:]
+    # Decode any existing percent-encoding first to avoid double-encoding
+    decoded_pw = unquote(raw_pw)
+    encoded_pw = quote(decoded_pw, safe="")
+    if encoded_pw == raw_pw:
+        return url  # no change needed; skip the string rebuild
+    user = userinfo[:colon_pos]
+    hostinfo = authority[at_pos + 1:]
+    return (
+        url[:scheme_end]
+        + user + ":" + encoded_pw + "@" + hostinfo
+        + url[authority_end:]
+    )
+
+
 def _strip_query_and_auth(url: str) -> str:
-    parsed = urlparse(url.strip())
+    parsed = urlparse(_encode_url_password(url.strip()))
     host = (parsed.hostname or "").lower()
     port = f":{parsed.port}" if parsed.port else ""
     return f"{parsed.scheme.lower()}://{host}{port}{parsed.path}"
@@ -101,7 +152,7 @@ def validate_test_postgres_url(
     if not cleaned:
         raise ValueError("TEST_DATABASE_URL is empty.")
 
-    parsed = urlparse(cleaned)
+    parsed = urlparse(_encode_url_password(cleaned))
     if parsed.scheme.lower() not in {"postgresql", "postgres"}:
         raise ValueError("TEST_DATABASE_URL must use postgresql:// or postgres:// scheme.")
 
@@ -152,13 +203,33 @@ def build_isolated_schema_dsn(url: str, schema_name: str) -> str:
     """Return a DSN with PostgreSQL session search_path pinned to an isolated test schema."""
     if not _SCHEMA_NAME_RE.match(schema_name):
         raise ValueError("Invalid isolated test schema name.")
-    parsed = urlparse(url.strip())
+    cleaned = url.strip()
+    parsed = urlparse(_encode_url_password(cleaned))
     query_pairs = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k != "options"]
     existing_options = [v for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k == "options"]
     search_opt = f"-csearch_path={schema_name}"
     combined_options = f"{existing_options[0]} {search_opt}".strip() if existing_options else search_opt
     query_pairs.append(("options", combined_options))
-    return urlunparse(parsed._replace(query=urlencode(query_pairs)))
+    new_query = urlencode(query_pairs)
+
+    # Preserve the original scheme://userinfo@host:port/path prefix verbatim so
+    # psycopg2/libpq parses the exact same user, password, host, port, and dbname.
+    scheme_sep = "://"
+    if scheme_sep not in cleaned:
+        return urlunparse(parsed._replace(query=new_query))
+    scheme_end = cleaned.index(scheme_sep) + len(scheme_sep)
+    path_start = cleaned.find("/", scheme_end)
+    search_from = path_start if path_start != -1 else scheme_end
+    q_pos = cleaned.find("?", search_from)
+    f_pos = cleaned.find("#", search_from)
+    if q_pos != -1 and (f_pos == -1 or q_pos < f_pos):
+        prefix = cleaned[:q_pos]
+    elif f_pos != -1:
+        prefix = cleaned[:f_pos]
+    else:
+        prefix = cleaned
+    suffix = f"#{parsed.fragment}" if parsed.fragment else ""
+    return f"{prefix}?{new_query}{suffix}"
 
 
 def setup_and_verify_isolated_schema(
@@ -706,8 +777,120 @@ def test_initial_connection_failure_raises_sanitized_error_without_teardown():
     mock_db.init_db.assert_not_called()
 
 
-# ==================== LIVE STAGING POSTGRESQL TESTS ====================
+# ==================== _encode_url_password REGRESSION TESTS ====================
 
+
+def test_encode_url_password_square_brackets():
+    """Python 3.14 urlparse raises ValueError on [ or ] in netloc — must be encoded."""
+    ref = "abcdefghijkl12"
+    # Supabase auto-generated passwords frequently contain [ and ]
+    url = f"postgresql://postgres.{ref}:p@ss[w0rd]@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require"
+    safe = _encode_url_password(url)
+    # Must not raise on Python 3.14+
+    parsed = urlparse(safe)
+    assert parsed.hostname == "aws-1-ap-northeast-1.pooler.supabase.com"
+    assert parsed.port == 5432
+    assert parsed.username == f"postgres.{ref}"
+    # Password is recovered via unquote (never printed here)
+    assert unquote(parsed.password) == "p@ss[w0rd]"
+    # Downstream guards still work: the full validation must pass
+    validate_test_postgres_url(url, confirm_token=CONFIRM_TOKEN, project_ref=ref)
+
+
+def test_encode_url_password_at_sign_in_password():
+    """Unencoded @ in password must be encoded; host boundary must use the LAST @."""
+    ref = "abcdefghijkl12"
+    url = f"postgresql://postgres.{ref}:p%40ss@word@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
+    # This already has %40 — _encode_url_password must NOT double-encode it
+    safe = _encode_url_password(url)
+    parsed = urlparse(safe)
+    assert parsed.hostname == "aws-1-ap-northeast-1.pooler.supabase.com"
+    assert unquote(parsed.password) == "p@ss@word"
+    # Now test a literal unencoded second @:
+    url2 = f"postgresql://postgres.{ref}:pw@word@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
+    safe2 = _encode_url_password(url2)
+    parsed2 = urlparse(safe2)
+    assert parsed2.hostname == "aws-1-ap-northeast-1.pooler.supabase.com"
+    assert unquote(parsed2.password) == "pw@word"
+
+
+def test_encode_url_password_already_percent_encoded_no_double_encoding():
+    """Existing %HH sequences must not be double-encoded."""
+    ref = "abcdefghijkl12"
+    # Password: p[w] — already encoded as p%5Bw%5D
+    url = f"postgresql://postgres.{ref}:p%5Bw%5D@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
+    safe = _encode_url_password(url)
+    parsed = urlparse(safe)
+    assert parsed.hostname == "aws-1-ap-northeast-1.pooler.supabase.com"
+    assert unquote(parsed.password) == "p[w]"
+    # Must not contain double-encoded %25 sequences
+    assert "%25" not in safe
+
+
+def test_encode_url_password_plain_password_unchanged():
+    """URLs with plain alphanumeric passwords must be returned byte-for-byte identical."""
+    url = "postgresql://postgres.ref123abcdef:PlainPass1@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
+    assert _encode_url_password(url) == url
+
+
+def test_encode_url_password_no_userinfo_unchanged():
+    """URLs without a userinfo section must be returned unchanged."""
+    url = "postgresql://localhost:5432/test_db"
+    assert _encode_url_password(url) == url
+
+
+def test_encode_url_password_no_password_unchanged():
+    """URLs with username but no password must be returned unchanged."""
+    url = "postgresql://onlyuser@localhost:5432/test_db"
+    assert _encode_url_password(url) == url
+
+
+def test_encode_url_password_validate_accepts_bracket_password_supabase():
+    """validate_test_postgres_url must accept Supabase URLs with [ ] in the password."""
+    ref = "abcdefghijkl12"
+    url = f"postgresql://postgres.{ref}:Tr!ck[P@ss]#99@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require"
+    # Must not raise — this is the exact scenario that failed in Python 3.14
+    validate_test_postgres_url(url, confirm_token=CONFIRM_TOKEN, project_ref=ref)
+
+
+def test_encode_url_password_build_isolated_schema_dsn_bracket_password():
+    """build_isolated_schema_dsn must not crash on [ ] in the password and must preserve credentials."""
+    import psycopg2.extensions
+
+    ref = "abcdefghijkl12"
+    url = f"postgresql://postgres.{ref}:p[w]@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
+    schema = f"lf_test_{uuid.uuid4().hex[:12]}"
+    dsn = build_isolated_schema_dsn(url, schema)
+    parsed = urlparse(_encode_url_password(dsn))
+    params = dict(parse_qsl(parsed.query))
+    assert params.get("options") == f"-csearch_path={schema}"
+    assert parsed.hostname == "aws-1-ap-northeast-1.pooler.supabase.com"
+    assert psycopg2.extensions.parse_dsn(dsn)["password"] == psycopg2.extensions.parse_dsn(url)["password"]
+
+
+def test_build_isolated_schema_dsn_preserves_parse_dsn_fields():
+    """psycopg2.extensions.parse_dsn must produce identical connection fields for raw and isolated DSNs."""
+    import psycopg2.extensions
+
+    ref = "abcdefghijkl12"
+    schema = f"lf_test_{uuid.uuid4().hex[:12]}"
+    urls = [
+        f"postgresql://postgres.{ref}:PlainPass123456@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require",
+        f"postgresql://postgres.{ref}:p[w]#123!@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require",
+        f"postgresql://postgres.{ref}:p%5Bw%5D%40123@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require",
+        f"postgresql://postgres.{ref}:aaaaaaaaaaaaaaaa@x@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require",
+        f"postgresql://postgres.{ref}:p%2B12%25ab@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres",
+    ]
+    for raw_url in urls:
+        iso_url = build_isolated_schema_dsn(raw_url, schema)
+        d_raw = psycopg2.extensions.parse_dsn(raw_url)
+        d_iso = psycopg2.extensions.parse_dsn(iso_url)
+        for key in ("user", "password", "host", "port", "dbname", "sslmode"):
+            assert d_raw.get(key) == d_iso.get(key), f"Mismatch for {key}"
+        assert d_iso.get("options") == f"-csearch_path={schema}"
+
+
+# ==================== LIVE STAGING POSTGRESQL TESTS ====================
 
 def _require_verified_staging_pg():
     raw_url = os.getenv("TEST_DATABASE_URL", "").strip()
