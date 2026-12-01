@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=2, max_length=50)
@@ -137,22 +137,32 @@ class PackageUpdate(BaseModel):
 class TestimonialCreate(BaseModel):
     __test__ = False
     name: str = Field(..., min_length=2, max_length=100)
-    event: str = Field(..., min_length=2, max_length=100)
+    event: str = Field("Wedding", min_length=2, max_length=100)
+    brand: str = Field("MR PHOTOWALA", min_length=2, max_length=100)
     rating: int = Field(5, ge=1, le=5)
     quote: str = Field(..., min_length=5, max_length=1000)
-    avatar: str = Field(..., min_length=1)
+    avatar: str = Field("", max_length=500)
     is_approved: Optional[bool] = True
+    status: Optional[str] = Field(None, pattern="^(PENDING|APPROVED|HIDDEN)$")
     order_index: Optional[int] = 0
 
 class TestimonialUpdate(BaseModel):
     __test__ = False
     name: Optional[str] = None
     event: Optional[str] = None
-    rating: Optional[int] = None
+    brand: Optional[str] = None
+    rating: Optional[int] = Field(None, ge=1, le=5)
     quote: Optional[str] = None
     avatar: Optional[str] = None
     is_approved: Optional[bool] = None
+    status: Optional[str] = Field(None, pattern="^(PENDING|APPROVED|HIDDEN)$")
     order_index: Optional[int] = None
+
+class PublicReviewCreate(BaseModel):
+    customer_name: str = Field(..., min_length=2, max_length=100)
+    brand: Literal["MR PHOTOWALA", "KINNU CLICKS"]
+    rating: int = Field(..., ge=1, le=5)
+    review_text: str = Field(..., min_length=10, max_length=1000)
 
 class BookingStatusUpdate(BaseModel):
     status: Optional[str] = Field(None, pattern="^(pending|confirmed|completed|cancelled)$")

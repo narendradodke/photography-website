@@ -61,7 +61,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run Pytest Suite
-        run: pytest tests/test_unit.py -v
+        run: pytest tests -v --tb=short
         env:
           ENVIRONMENT: test
 

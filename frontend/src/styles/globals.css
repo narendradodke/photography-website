@@ -1,4 +1,4 @@
-﻿@tailwind base;
+@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
@@ -85,4 +85,130 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+/* ==================== ADMIN PANEL LIGHT THEME ==================== */
+.admin-theme-root {
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.admin-theme-root.admin-light {
+  background-color: #F8FAFC !important;
+  color: #111827 !important;
+}
+
+/* Main backgrounds */
+.admin-theme-root.admin-light .bg-\[\#0A0A0A\],
+.admin-theme-root.admin-light .bg-\[\#070707\] {
+  background-color: #F8FAFC !important;
+}
+
+/* Cards, Sidebar, Modals, Dialogs */
+.admin-theme-root.admin-light .bg-\[\#141414\],
+.admin-theme-root.admin-light .bg-\[\#121212\],
+.admin-theme-root.admin-light .bg-\[\#0D0D0D\],
+.admin-theme-root.admin-light .bg-\[\#111111\] {
+  background-color: #FFFFFF !important;
+}
+
+/* Dark gradient banners (e.g., Dashboard Studio Overview) */
+.admin-theme-root.admin-light .bg-gradient-to-r.from-\[\#141414\] {
+  background-image: none !important;
+  background-color: #FFFFFF !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.admin-theme-root.admin-light .bg-\[\#0E0E0E\]\/90 {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+}
+
+.admin-theme-root.admin-light .bg-\[\#141414\]\/95,
+.admin-theme-root.admin-light .bg-\[\#121212\]\/95 {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+}
+
+/* Secondary / Table Header / Input / Footer Surfaces */
+.admin-theme-root.admin-light .bg-\[\#161616\],
+.admin-theme-root.admin-light .bg-\[\#181818\],
+.admin-theme-root.admin-light .bg-\[\#1C1C1C\],
+.admin-theme-root.admin-light .bg-\[\#090909\],
+.admin-theme-root.admin-light .bg-neutral-900,
+.admin-theme-root.admin-light .bg-neutral-900\/60,
+.admin-theme-root.admin-light .bg-neutral-900\/50,
+.admin-theme-root.admin-light .bg-neutral-900\/40,
+.admin-theme-root.admin-light .bg-neutral-800,
+.admin-theme-root.admin-light .bg-neutral-800\/80,
+.admin-theme-root.admin-light .bg-neutral-800\/30 {
+  background-color: #F1F5F9 !important;
+}
+
+.admin-theme-root.admin-light .hover\:bg-neutral-800\/30:hover,
+.admin-theme-root.admin-light .hover\:bg-neutral-850\/60:hover,
+.admin-theme-root.admin-light .hover\:bg-neutral-850\/40:hover,
+.admin-theme-root.admin-light .hover\:bg-neutral-800:hover,
+.admin-theme-root.admin-light .hover\:bg-neutral-700:hover,
+.admin-theme-root.admin-light .hover\:bg-neutral-900:hover {
+  background-color: #E2E8F0 !important;
+}
+
+/* Primary & Secondary Typography (preserve white text on solid colored action buttons) */
+.admin-theme-root.admin-light .text-white:not([class*="bg-red-600"]):not([class*="bg-emerald-600"]):not([class*="bg-amber-600"]):not([class*="bg-blue-600"]) {
+  color: #111827 !important;
+}
+
+.admin-theme-root.admin-light .text-neutral-200,
+.admin-theme-root.admin-light .text-neutral-300 {
+  color: #1E293B !important;
+}
+
+.admin-theme-root.admin-light .text-neutral-400,
+.admin-theme-root.admin-light .text-neutral-500 {
+  color: #64748B !important;
+}
+
+.admin-theme-root.admin-light .hover\:text-white:hover {
+  color: #111827 !important;
+}
+
+/* Borders & Dividers */
+.admin-theme-root.admin-light .border-neutral-800,
+.admin-theme-root.admin-light .border-neutral-800\/80,
+.admin-theme-root.admin-light .border-neutral-700,
+.admin-theme-root.admin-light .divide-neutral-800 > :not([hidden]) ~ :not([hidden]),
+.admin-theme-root.admin-light .divide-neutral-800\/80 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #E2E8F0 !important;
+}
+
+/* Inputs, Selects, Textareas & Placeholders */
+.admin-theme-root.admin-light input,
+.admin-theme-root.admin-light select,
+.admin-theme-root.admin-light textarea {
+  color: #111827;
+}
+
+.admin-theme-root.admin-light input::placeholder,
+.admin-theme-root.admin-light textarea::placeholder {
+  color: #94A3B8 !important;
+}
+
+/* Status badges in Light Mode for high contrast */
+.admin-theme-root.admin-light .text-emerald-300 {
+  color: #047857 !important;
+}
+.admin-theme-root.admin-light .text-amber-300 {
+  color: #B45309 !important;
+}
+.admin-theme-root.admin-light .text-red-200,
+.admin-theme-root.admin-light .text-red-300,
+.admin-theme-root.admin-light .text-red-400 {
+  color: #B91C1C !important;
+}
+.admin-theme-root.admin-light .bg-red-950\/40 {
+  background-color: #FEF2F2 !important;
+}
+.admin-theme-root.admin-light .bg-\[\#180A0A\]\/95 {
+  background-color: #FEF2F2 !important;
+}
+.admin-theme-root.admin-light .text-red-100 {
+  color: #991B1B !important;
 }

@@ -1,8 +1,10 @@
+import logging
 from fastapi import APIRouter, HTTPException, Request, status
 from app.models.booking import ContactCreate, ContactResponse
 from app.services.storage_service import storage_service
 from app.core.security import public_submission_rate_limiter
 
+logger = logging.getLogger("lensframe.contact")
 router = APIRouter()
 
 @router.post("/contact", response_model=ContactResponse)
@@ -21,4 +23,5 @@ def create_contact(payload: ContactCreate, request: Request):
             message="Thank you for your message. We look forward to connecting with you soon."
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to record message: {str(e)}")
+        logger.error("Failed to record contact message: %s", type(e).__name__)
+        raise HTTPException(status_code=500, detail="Failed to record message. Please try again later.")

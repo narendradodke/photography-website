@@ -276,7 +276,7 @@ export const Albums: React.FC = () => {
 
         {/* 2. Collection Volumes Row: Clicking any card updates the featured view above */}
         <div>
-          <div className="flex items-center justify-between mb-4 px-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 px-1">
             <span className="text-xs uppercase tracking-widest text-[#D4AF37] font-semibold">
               Browse Album Volumes ({allAlbums.length})
             </span>
@@ -295,7 +295,7 @@ export const Albums: React.FC = () => {
                 <div
                   key={album.id}
                   onClick={() => handleSelectAlbum(album)}
-                  className={`shrink-0 w-80 sm:w-[380px] snap-start group relative rounded-xl overflow-hidden cursor-pointer transition-all duration-300 ${
+                  className={`shrink-0 w-[calc(100vw-3rem)] max-w-[320px] sm:w-[380px] sm:max-w-none snap-start group relative rounded-xl overflow-hidden cursor-pointer transition-all duration-300 ${
                     isSelected
                       ? 'border-2 border-[#D4AF37] ring-4 ring-[#D4AF37]/20 shadow-xl shadow-[#D4AF37]/10 scale-[1.01]'
                       : 'border border-neutral-800 dark:border-neutral-800 light:border-neutral-300 hover:border-[#D4AF37]/60 hover:scale-[1.01]'

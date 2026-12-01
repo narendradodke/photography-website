@@ -1,5 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { InstagramIcon } from '../ui/SocialIcons';
+import { InstagramAccountSelector } from '../ui/InstagramAccountSelector';
 
 export const Hero: React.FC = () => {
   return (
@@ -56,14 +58,21 @@ export const Hero: React.FC = () => {
         </motion.div>
       </div>
 
-      {/* Bottom Area: Minimalist Mouse Scroll Down Indicator */}
+      {/* Bottom Area: Instagram Selector + Minimalist Mouse Scroll Down Indicator */}
       <div className="relative z-10 max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 w-full">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 1, delay: 0.5 }}
-          className="pt-4"
+          className="pt-4 flex items-center gap-5 sm:gap-6"
         >
+          <InstagramAccountSelector
+            className="p-2.5 rounded-full border border-[#D4AF37]/50 bg-black/40 hover:bg-[#D4AF37] text-[#D4AF37] hover:text-black transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#D4AF37] shadow-lg shrink-0"
+            ariaLabel="Open Instagram account selector"
+          >
+            <InstagramIcon size={16} />
+          </InstagramAccountSelector>
+
           <a
             href="#portfolio"
             aria-label="Scroll down to portfolio"

@@ -3,8 +3,15 @@ import portfolioData from '../data/portfolio.json';
 import albumsData from '../data/albums.json';
 import reelsData from '../data/reels.json';
 import packagesData from '../data/packages.json';
-import testimonialsData from '../data/testimonials.json';
-import type { PortfolioItem, AlbumsData, ReelItem, PackageItem, TestimonialItem } from '../types/portfolio';
+import type {
+  PortfolioItem,
+  AlbumsData,
+  ReelItem,
+  PackageItem,
+  TestimonialItem,
+  PublicReviewsResponse,
+  ReviewSubmissionPayload,
+} from '../types/portfolio';
 
 export async function getPortfolio(category?: string): Promise<PortfolioItem[]> {
   try {
@@ -71,6 +78,22 @@ export async function getTestimonials(): Promise<TestimonialItem[]> {
     const res = await apiClient.get<TestimonialItem[]>('/testimonials');
     return res.data;
   } catch {
-    return testimonialsData as TestimonialItem[];
+    return [];
   }
+}
+
+export async function getApprovedReviews(): Promise<PublicReviewsResponse> {
+  try {
+    const res = await apiClient.get<PublicReviewsResponse>('/reviews');
+    return res.data;
+  } catch {
+    return { reviews: [], total_count: 0, average_rating: 0 };
+  }
+}
+
+export async function submitPublicReview(
+  payload: ReviewSubmissionPayload
+): Promise<{ success: boolean; id: string; status: string; message: string }> {
+  const res = await apiClient.post('/reviews', payload);
+  return res.data;
 }

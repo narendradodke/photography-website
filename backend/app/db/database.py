@@ -184,15 +184,34 @@ def init_db():
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         event TEXT NOT NULL,
+        brand TEXT NOT NULL DEFAULT 'MR PHOTOWALA',
         rating INTEGER NOT NULL DEFAULT 5,
         quote TEXT NOT NULL,
         avatar TEXT NOT NULL,
         is_approved INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'APPROVED',
         order_index INTEGER NOT NULL DEFAULT 0,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        updated_at TEXT DEFAULT ''
     );
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_testimonials_approved ON testimonials(is_approved);")
+
+    # Safe idempotent column migrations for existing testimonials tables
+    testimonial_migrations = [
+        ("brand", "TEXT NOT NULL DEFAULT 'MR PHOTOWALA'"),
+        ("status", "TEXT NOT NULL DEFAULT 'APPROVED'"),
+        ("updated_at", "TEXT DEFAULT ''"),
+    ]
+    if is_pg:
+        for col_name, col_type in testimonial_migrations:
+            cursor.execute(f"ALTER TABLE testimonials ADD COLUMN IF NOT EXISTS {col_name} {col_type};")
+    else:
+        cursor.execute("PRAGMA table_info(testimonials);")
+        existing_test_cols = {row[1] if not isinstance(row, dict) else row["name"] for row in cursor.fetchall()}
+        for col_name, col_type in testimonial_migrations:
+            if col_name not in existing_test_cols:
+                cursor.execute(f"ALTER TABLE testimonials ADD COLUMN {col_name} {col_type};")
 
     # 9. Settings Table
     cursor.execute("""

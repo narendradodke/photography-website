@@ -759,63 +759,129 @@ def delete_package(pkg_id: str) -> bool:
 
 # ==================== TESTIMONIALS ====================
 
+def _normalize_review_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Ensure consistent review + legacy testimonial fields on returned dictionaries."""
+    d = dict(row)
+    is_app = bool(d.get("is_approved"))
+    raw_status = (d.get("status") or "").strip().upper()
+    if raw_status not in ("PENDING", "APPROVED", "HIDDEN"):
+        raw_status = "APPROVED" if is_app else "HIDDEN"
+    brand = (d.get("brand") or "").strip() or "MR PHOTOWALA"
+    d["customer_name"] = d.get("name", "")
+    d["brand"] = brand
+    d["review_text"] = d.get("quote", "")
+    d["status"] = raw_status
+    d["is_approved"] = is_app
+    d["is_visible"] = is_app and raw_status == "APPROVED"
+    d["updated_at"] = d.get("updated_at") or d.get("created_at") or ""
+    return d
+
 def get_testimonials(only_approved: bool = False) -> List[Dict[str, Any]]:
     conn = get_db_connection()
     if only_approved:
-        rows = conn.execute("SELECT * FROM testimonials WHERE is_approved = 1 ORDER BY order_index ASC;").fetchall()
+        rows = conn.execute(
+            "SELECT * FROM testimonials WHERE is_approved = 1 AND (status IS NULL OR status = 'APPROVED') ORDER BY order_index ASC, created_at DESC;"
+        ).fetchall()
     else:
-        rows = conn.execute("SELECT * FROM testimonials ORDER BY order_index ASC;").fetchall()
+        rows = conn.execute("SELECT * FROM testimonials ORDER BY created_at DESC, order_index ASC;").fetchall()
     conn.close()
-    return _rows_to_dicts(rows)
+    return [_normalize_review_row(dict(r)) for r in rows]
 
 def get_testimonial_by_id(test_id: str) -> Optional[Dict[str, Any]]:
     conn = get_db_connection()
     row = conn.execute("SELECT * FROM testimonials WHERE id = ?;", (test_id,)).fetchone()
     conn.close()
-    return _row_to_dict(row)
+    return _normalize_review_row(dict(row)) if row else None
 
 def create_testimonial(data: Dict[str, Any]) -> str:
     conn = get_db_connection()
     test_id = data.get("id") or f"test-{uuid.uuid4().hex[:8]}"
     now = datetime.now(timezone.utc).isoformat()
     max_order = conn.execute("SELECT COALESCE(MAX(order_index), 0) + 1 FROM testimonials;").fetchone()[0]
+    is_app = bool(data.get("is_approved", True))
+    status_val = (data.get("status") or ("APPROVED" if is_app else "HIDDEN")).upper()
+    brand_val = (data.get("brand") or data.get("event") or "MR PHOTOWALA").strip()
 
     conn.execute("""
-    INSERT INTO testimonials (id, name, event, rating, quote, avatar, is_approved, order_index, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+    INSERT INTO testimonials (id, name, event, brand, rating, quote, avatar, is_approved, status, order_index, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     """, (
         test_id,
         data.get("name", "Client").strip(),
-        data.get("event", "Wedding").strip(),
+        data.get("event", brand_val).strip(),
+        brand_val,
         int(data.get("rating", 5)),
         data.get("quote", "").strip(),
         data.get("avatar", "").strip(),
-        1 if data.get("is_approved", True) else 0,
+        1 if is_app else 0,
+        status_val,
         data.get("order_index", max_order),
+        now,
         now
     ))
     conn.commit()
     conn.close()
     return test_id
 
+def create_public_review(data: Dict[str, Any]) -> str:
+    """Create a public customer review always starting in PENDING (unapproved) state."""
+    conn = get_db_connection()
+    rev_id = f"rev-{uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc).isoformat()
+    max_order = conn.execute("SELECT COALESCE(MAX(order_index), 0) + 1 FROM testimonials;").fetchone()[0]
+    brand_val = data["brand"].strip()
+
+    conn.execute("""
+    INSERT INTO testimonials (id, name, event, brand, rating, quote, avatar, is_approved, status, order_index, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'PENDING', ?, ?, ?);
+    """, (
+        rev_id,
+        data["customer_name"].strip(),
+        brand_val,
+        brand_val,
+        int(data["rating"]),
+        data["review_text"].strip(),
+        "",
+        max_order,
+        now,
+        now
+    ))
+    conn.commit()
+    conn.close()
+    return rev_id
+
 def update_testimonial(test_id: str, updates: Dict[str, Any]) -> bool:
     conn = get_db_connection()
-    allowed = ["name", "event", "rating", "quote", "avatar", "is_approved", "order_index"]
+    allowed = ["name", "event", "brand", "rating", "quote", "avatar", "is_approved", "status", "order_index"]
     clauses = []
     params = []
-    for k, v in updates.items():
+    norm_updates = dict(updates)
+    if "is_approved" in norm_updates and "status" not in norm_updates:
+        norm_updates["status"] = "APPROVED" if norm_updates["is_approved"] else "HIDDEN"
+    elif "status" in norm_updates and "is_approved" not in norm_updates:
+        norm_updates["is_approved"] = norm_updates["status"] == "APPROVED"
+
+    for k, v in norm_updates.items():
         if k in allowed:
             clauses.append(f"{k} = ?")
-            params.append(1 if v else 0 if k == "is_approved" else v)
+            params.append((1 if v else 0) if k == "is_approved" else v)
     if not clauses:
         conn.close()
         return False
+    clauses.append("updated_at = ?")
+    params.append(datetime.now(timezone.utc).isoformat())
     params.append(test_id)
     sql = f"UPDATE testimonials SET {', '.join(clauses)} WHERE id = ?;"
     conn.execute(sql, params)
     conn.commit()
     conn.close()
     return True
+
+def approve_testimonial(test_id: str) -> bool:
+    return update_testimonial(test_id, {"status": "APPROVED", "is_approved": True})
+
+def hide_testimonial(test_id: str) -> bool:
+    return update_testimonial(test_id, {"status": "HIDDEN", "is_approved": False})
 
 def delete_testimonial(test_id: str) -> bool:
     conn = get_db_connection()

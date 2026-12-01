@@ -124,13 +124,19 @@ export interface PackageAdminItem {
 export interface TestimonialAdminItem {
   id: string;
   name: string;
+  customer_name?: string;
   event: string;
+  brand?: string;
   rating: number;
   quote: string;
+  review_text?: string;
   avatar: string;
   is_approved: number | boolean;
+  is_visible?: boolean;
+  status?: 'PENDING' | 'APPROVED' | 'HIDDEN';
   order_index: number;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface ActivityLogRecord {

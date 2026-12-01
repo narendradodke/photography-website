@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Camera, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { InstagramIcon, YoutubeIcon, FacebookIcon, TwitterIcon } from '../ui/SocialIcons';
+import { InstagramAccountSelector } from '../ui/InstagramAccountSelector';
 import { NAV_LINKS, SITE_NAME, TAGLINE, SOCIAL_LINKS } from '../../utils/constants';
 
 export const Footer: React.FC = () => {
@@ -21,12 +22,13 @@ export const Footer: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 pb-16 border-b border-neutral-800 dark:border-neutral-800 light:border-neutral-300">
           {/* Brand Col */}
           <div className="flex flex-col">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="p-2 rounded-full border border-[#D4AF37]/50">
+            <div className="flex items-center gap-3 mb-4 min-w-0">
+              <div className="p-2 rounded-full border border-[#D4AF37]/50 shrink-0">
                 <Camera className="w-5 h-5 text-[#D4AF37]" />
               </div>
-              <span className="font-serif text-2xl font-bold text-white dark:text-white light:text-neutral-900">
-                {SITE_NAME}
+              <span className="flex flex-col font-serif text-base sm:text-lg font-bold tracking-tight leading-[1.1] text-white dark:text-white light:text-neutral-900 min-w-0">
+                <span>MR PHOTOWALA</span>
+                <span>&amp; KINNU CLICKS</span>
               </span>
             </div>
             <p className="text-xs uppercase tracking-[0.2em] text-[#D4AF37] font-medium mb-4">
@@ -36,9 +38,12 @@ export const Footer: React.FC = () => {
               Capturing eternal emotions, intimate silhouettes, and high-fashion editorial weddings across India and exotic destinations worldwide.
             </p>
             <div className="flex items-center gap-3 text-neutral-400">
-              <a href={SOCIAL_LINKS.instagram} target="_blank" rel="noopener noreferrer" className="p-2 rounded-full bg-white/5 hover:bg-[#D4AF37] hover:text-black transition-all" aria-label="Instagram">
+              <InstagramAccountSelector
+                className="p-2 rounded-full bg-white/5 hover:bg-[#D4AF37] hover:text-black transition-all"
+                ariaLabel="Instagram"
+              >
                 <InstagramIcon size={16} />
-              </a>
+              </InstagramAccountSelector>
               <a href={SOCIAL_LINKS.youtube} target="_blank" rel="noopener noreferrer" className="p-2 rounded-full bg-white/5 hover:bg-[#D4AF37] hover:text-black transition-all" aria-label="YouTube">
                 <YoutubeIcon size={16} />
               </a>
@@ -122,7 +127,7 @@ export const Footer: React.FC = () => {
         {/* Bottom Bar */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-neutral-500 gap-4">
           <p>© {new Date().getFullYear()} {SITE_NAME} — Arjun Sharma. All rights reserved.</p>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-6">
             <a href="#privacy" className="hover:text-neutral-400 transition-colors">Privacy Policy</a>
             <span>•</span>
             <a href="#terms" className="hover:text-neutral-400 transition-colors">Terms of Service</a>

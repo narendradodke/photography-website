@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/camera-icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LensFrame — Capture · Create · Forever | Arjun Sharma Photography</title>
+    <title>MR PHOTOWALA &amp; KINNU CLICKS</title>
     <meta name="description" content="Award-winning luxury photography and cinematic visual storytelling by Arjun Sharma. Destination weddings, editorial portraits, and memoirs." />
     
     <!-- Google Fonts -->
@@ -23,6 +23,8 @@
             document.documentElement.classList.add('dark');
             document.documentElement.classList.remove('light');
           }
+          var adminTheme = localStorage.getItem('lensframe_admin_theme');
+          document.documentElement.dataset.adminTheme = adminTheme === 'light' ? 'light' : 'dark';
         } catch(e) {}
       })();
     </script>
