@@ -63,11 +63,31 @@ export interface PackageItem {
   features: string[];
 }
 
+export type ReviewBrand = 'MR PHOTOWALA' | 'KINNU CLICKS';
+
 export interface TestimonialItem {
   id: string;
   name: string;
+  customer_name?: string;
   event: string;
+  brand?: ReviewBrand | string;
   rating: number;
   quote: string;
+  review_text?: string;
   avatar: string;
+  status?: 'PENDING' | 'APPROVED' | 'HIDDEN';
+  created_at?: string;
+}
+
+export interface PublicReviewsResponse {
+  reviews: TestimonialItem[];
+  total_count: number;
+  average_rating: number;
+}
+
+export interface ReviewSubmissionPayload {
+  customer_name: string;
+  brand: ReviewBrand;
+  rating: number;
+  review_text: string;
 }

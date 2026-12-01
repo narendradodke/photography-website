@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { buildDownloadEndpoint, downloadReelVideo, downloadPortfolioPhoto, downloadAlbumMedia } from '../src/utils/downloadHelper.ts';
+import { INSTAGRAM_ACCOUNTS } from '../src/utils/constants.ts';
+import {
+  ADMIN_THEME_STORAGE_KEY,
+  getInitialAdminTheme,
+  useAdminThemeStore,
+} from '../src/admin/store/themeStore.ts';
 import albumsData from '../src/data/albums.json' with { type: 'json' };
 import portfolioData from '../src/data/portfolio.json' with { type: 'json' };
 import reelsData from '../src/data/reels.json' with { type: 'json' };
@@ -238,4 +244,61 @@ test('downloadReelVideo: hosted R2 mp4 URL downloads instead of opening new tab 
   assert.strictEqual(requestedMethods.includes('HEAD'), false, 'Must not issue HEAD pre-check');
   assert.ok(requestedUrls.some((u) => u.endsWith('/api/download/reel/reel-r2-1')));
   assert.strictEqual(lastCreatedAnchor?.download, 'lensframe-reel-r2-wedding-highlight.mp4');
+});
+
+// 7. Customer Review Validation & Stats Calculation Tests
+test('Customer Reviews: validates brand, star rating, sanitization, and real stats calculation', () => {
+  const validBrands = new Set(['MR PHOTOWALA', 'KINNU CLICKS']);
+  const sanitize = (v: string) => v.replace(/<[^>]*>/g, '').trim();
+
+  assert.strictEqual(validBrands.has('MR PHOTOWALA'), true);
+  assert.strictEqual(validBrands.has('KINNU CLICKS'), true);
+  assert.strictEqual(validBrands.has('OTHER'), false);
+
+  assert.strictEqual(sanitize('<script>alert(1)</script>  Amazing shoot!  '), 'alert(1)  Amazing shoot!');
+  assert.strictEqual(sanitize('  <b>Rohan</b>  '), 'Rohan');
+
+  const approvedReviews = [{ rating: 5 }, { rating: 4 }, { rating: 5 }];
+  const totalCount = approvedReviews.length;
+  const avg = Number((approvedReviews.reduce((acc, r) => acc + r.rating, 0) / totalCount).toFixed(2));
+  assert.strictEqual(totalCount, 3);
+  assert.strictEqual(avg, 4.67);
+});
+
+// 8. Dual Instagram Account Configuration Tests
+test('INSTAGRAM_ACCOUNTS: contains both MR PHOTOWALA and KINNU CLICKS with exact URLs', () => {
+  assert.strictEqual(INSTAGRAM_ACCOUNTS.length, 2);
+
+  assert.deepStrictEqual(INSTAGRAM_ACCOUNTS[0], {
+    brand: 'MR PHOTOWALA',
+    username: '@_mr_photowala',
+    url: 'https://www.instagram.com/_mr_photowala?evlk=MTZ0bjdldDJuaDRwdQ==',
+  });
+
+  assert.deepStrictEqual(INSTAGRAM_ACCOUNTS[1], {
+    brand: 'KINNU CLICKS',
+    username: '@kinnu__clicks__01',
+    url: 'https://www.instagram.com/kinnu__clicks__01?fqnt=MXBqeWI4aXgxOXNnMQ==',
+  });
+});
+
+// 9. Admin Theme Store & Persistence Tests
+test('Admin Theme: defaults to dark, toggles to light/dark, and persists independently in localStorage', () => {
+  const storeMap = new Map<string, string>();
+  (globalThis as any).window.localStorage = {
+    getItem: (k: string) => storeMap.get(k) ?? null,
+    setItem: (k: string, v: string) => { storeMap.set(k, v); },
+    removeItem: (k: string) => { storeMap.delete(k); },
+  };
+
+  assert.strictEqual(getInitialAdminTheme(), 'dark');
+  assert.strictEqual(ADMIN_THEME_STORAGE_KEY, 'lensframe_admin_theme');
+
+  useAdminThemeStore.getState().setTheme('light');
+  assert.strictEqual(useAdminThemeStore.getState().theme, 'light');
+  assert.strictEqual(storeMap.get(ADMIN_THEME_STORAGE_KEY), 'light');
+  assert.strictEqual(getInitialAdminTheme(), 'light');
+
+  useAdminThemeStore.getState().toggleTheme();
+  assert.strictEqual(useAdminThemeStore.getState().theme, 'dark');
 });

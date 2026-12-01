@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight, ExternalLink, Film, Volume2, VolumeX, Play, Download } from 'lucide-react';
 import { SectionHeading } from '../ui/SectionHeading';
 import { InstagramIcon } from '../ui/SocialIcons';
+import { InstagramAccountSelector } from '../ui/InstagramAccountSelector';
 import { getReels } from '../../services/portfolioService';
 import type { ReelItem } from '../../types/portfolio';
 import { fadeUp } from '../../utils/animations';
@@ -268,16 +269,14 @@ export const Reels: React.FC = () => {
             className="mb-0 sm:mb-0"
           />
 
-          <a
-            href="https://www.instagram.com"
-            target="_blank"
-            rel="noopener noreferrer"
+          <InstagramAccountSelector
             className="inline-flex items-center gap-2.5 text-xs uppercase tracking-widest text-[#D4AF37] hover:text-[#E6C558] font-semibold mt-6 md:mt-0 transition-colors group self-start md:self-auto"
+            ariaLabel="Follow on Instagram"
           >
             <InstagramIcon size={16} />
             <span>Follow on Instagram</span>
             <ArrowRight className="w-4 h-4 transform group-hover:translate-x-1 transition-transform" />
-          </a>
+          </InstagramAccountSelector>
         </div>
 
         {/* Responsive Instagram Reels Grid */}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Menu, Shield, Globe } from 'lucide-react';
 import { useAdminAuthStore } from '../store/authStore';
+import { AdminThemeToggle } from './AdminThemeToggle';
 
 interface AdminHeaderProps {
   onToggleSidebar: () => void;
@@ -18,30 +19,32 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   const { user } = useAdminAuthStore();
 
   return (
-    <header className="sticky top-0 z-30 bg-[#0E0E0E]/90 backdrop-blur-md border-b border-neutral-800 px-6 py-4 flex items-center justify-between transition-colors">
-      <div className="flex items-center gap-4">
+    <header className="sticky top-0 z-30 bg-[#0E0E0E]/90 backdrop-blur-md border-b border-neutral-800 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3 transition-colors">
+      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
         <button
           onClick={onToggleSidebar}
-          className="lg:hidden p-2 text-neutral-400 hover:text-white rounded bg-neutral-900 border border-neutral-800"
+          className="lg:hidden p-2 text-neutral-400 hover:text-white rounded bg-neutral-900 border border-neutral-800 shrink-0"
           aria-label="Open sidebar"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <div>
-          <h1 className="font-serif text-xl sm:text-2xl font-bold text-white tracking-tight">
+        <div className="min-w-0">
+          <h1 className="font-serif text-lg sm:text-2xl font-bold text-white tracking-tight truncate">
             {title}
           </h1>
           {subtitle && (
-            <p className="text-xs text-neutral-400 uppercase tracking-widest mt-0.5">
+            <p className="text-[11px] sm:text-xs text-neutral-400 uppercase tracking-widest mt-0.5 truncate">
               {subtitle}
             </p>
           )}
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {actionButton}
+
+        <AdminThemeToggle />
 
         <a
           href="/"

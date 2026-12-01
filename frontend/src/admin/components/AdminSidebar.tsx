@@ -17,7 +17,6 @@ import {
   X,
 } from 'lucide-react';
 import { useAdminAuthStore } from '../store/authStore';
-import { SITE_NAME } from '../../utils/constants';
 
 interface AdminSidebarProps {
   isOpen: boolean;
@@ -57,16 +56,17 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose }) =
         }`}
       >
         {/* Brand Header */}
-        <div className="p-6 border-b border-neutral-800 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-full border border-[#D4AF37]/50 bg-[#D4AF37]/10 text-[#D4AF37]">
+        <div className="p-5 border-b border-neutral-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2 rounded-full border border-[#D4AF37]/50 bg-[#D4AF37]/10 text-[#D4AF37] shrink-0">
               <Camera className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="font-serif text-lg font-bold text-white tracking-wide">
-                {SITE_NAME}
+            <div className="min-w-0">
+              <h2 className="flex flex-col font-serif text-sm font-bold text-white tracking-tight leading-[1.15]">
+                <span>MR PHOTOWALA</span>
+                <span>&amp; KINNU CLICKS</span>
               </h2>
-              <span className="text-[9px] uppercase tracking-[0.25em] text-[#D4AF37] font-semibold block -mt-0.5">
+              <span className="text-[9px] uppercase tracking-[0.25em] text-[#D4AF37] font-semibold block mt-1">
                 Admin Console
               </span>
             </div>

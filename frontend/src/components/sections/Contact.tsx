@@ -40,7 +40,7 @@ export const Contact: React.FC = () => {
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-          {/* Left Column: Direct Contacts & Map */}
+          {/* Left Column: Direct Contacts */}
           <motion.div
             variants={fadeUp}
             initial="hidden"
@@ -48,15 +48,34 @@ export const Contact: React.FC = () => {
             viewport={{ once: true }}
             className="lg:col-span-5 space-y-8"
           >
-            <div className="bg-[#141414] dark:bg-[#141414] light:bg-white p-8 border border-neutral-800 dark:border-neutral-800 light:border-neutral-300 space-y-6">
+            <div className="bg-[#141414] dark:bg-[#141414] light:bg-white p-6 sm:p-8 border border-neutral-800 dark:border-neutral-800 light:border-neutral-300 space-y-6">
               <div className="flex items-start gap-4">
                 <div className="p-3 rounded-full bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
                   <Phone className="w-5 h-5" />
                 </div>
-                <div>
-                  <h4 className="text-xs uppercase tracking-widest text-neutral-400 dark:text-neutral-400 light:text-neutral-600 font-semibold mb-1">Direct Calling</h4>
-                  <p className="font-serif text-lg text-white dark:text-white light:text-neutral-900">{CONTACT_INFO.phone}</p>
-                  <p className="text-xs text-neutral-500 mt-0.5">{CONTACT_INFO.hours}</p>
+                <div className="min-w-0 space-y-2">
+                  <h4 className="text-xs uppercase tracking-widest text-neutral-400 dark:text-neutral-400 light:text-neutral-600 font-semibold">Direct Calling</h4>
+                  <div className="space-y-1.5">
+                    <div>
+                      <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37] font-semibold">MR PHOTOWALA</span>
+                      <a
+                        href="tel:7389963049"
+                        className="font-serif text-lg text-white dark:text-white light:text-neutral-900 hover:text-[#D4AF37] transition-colors inline-block"
+                      >
+                        7389963049
+                      </a>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37] font-semibold">KINNU CLICKS</span>
+                      <a
+                        href="tel:9770898047"
+                        className="font-serif text-lg text-white dark:text-white light:text-neutral-900 hover:text-[#D4AF37] transition-colors inline-block"
+                      >
+                        9770898047
+                      </a>
+                    </div>
+                  </div>
+                  <p className="text-xs text-neutral-500">{CONTACT_INFO.hours}</p>
                 </div>
               </div>
 
@@ -64,10 +83,29 @@ export const Contact: React.FC = () => {
                 <div className="p-3 rounded-full bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
                   <Mail className="w-5 h-5" />
                 </div>
-                <div>
-                  <h4 className="text-xs uppercase tracking-widest text-neutral-400 dark:text-neutral-400 light:text-neutral-600 font-semibold mb-1">Email Enquiry</h4>
-                  <p className="font-serif text-lg text-white dark:text-white light:text-neutral-900">{CONTACT_INFO.email}</p>
-                  <p className="text-xs text-neutral-500 mt-0.5">{CONTACT_INFO.responseNote}</p>
+                <div className="min-w-0 space-y-2">
+                  <h4 className="text-xs uppercase tracking-widest text-neutral-400 dark:text-neutral-400 light:text-neutral-600 font-semibold">Email Enquiry</h4>
+                  <div className="space-y-1.5">
+                    <div>
+                      <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37] font-semibold">MR PHOTOWALA</span>
+                      <a
+                        href="mailto:mrphotowala@gmail.com"
+                        className="font-serif text-base sm:text-lg text-white dark:text-white light:text-neutral-900 hover:text-[#D4AF37] transition-colors break-all inline-block"
+                      >
+                        mrphotowala@gmail.com
+                      </a>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] uppercase tracking-[0.18em] text-[#D4AF37] font-semibold">KINNU CLICKS</span>
+                      <a
+                        href="mailto:kinnuclicks@gmail.com"
+                        className="font-serif text-base sm:text-lg text-white dark:text-white light:text-neutral-900 hover:text-[#D4AF37] transition-colors break-all inline-block"
+                      >
+                        kinnuclicks@gmail.com
+                      </a>
+                    </div>
+                  </div>
+                  <p className="text-xs text-neutral-500">{CONTACT_INFO.responseNote}</p>
                 </div>
               </div>
 
@@ -75,23 +113,12 @@ export const Contact: React.FC = () => {
                 <div className="p-3 rounded-full bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
                   <MapPin className="w-5 h-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h4 className="text-xs uppercase tracking-widest text-neutral-400 dark:text-neutral-400 light:text-neutral-600 font-semibold mb-1">Studio Location</h4>
-                  <p className="font-serif text-lg text-white dark:text-white light:text-neutral-900">{CONTACT_INFO.location}</p>
+                  <p className="font-serif text-lg text-white dark:text-white light:text-neutral-900">Betul, Madhya Pradesh</p>
                   <p className="text-xs text-neutral-500 mt-0.5">{CONTACT_INFO.availability}</p>
                 </div>
               </div>
-            </div>
-
-            {/* Embedded Google Map */}
-            <div className="w-full h-56 overflow-hidden border border-neutral-800 dark:border-neutral-800 light:border-neutral-300">
-              <iframe
-                title="Studio Location Map"
-                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d117763.55171732626!2d75.79380967399808!3d22.724109968456636!2m3!1f0!2f0!3f0!3m2!1i1024!2f768!4f13.1!3m3!1m2!1s0x3962fcad1b410ddb%3A0x96ec4da356240f4!2sIndore%2C%20Madhya%20Pradesh!5e0!3m2!1sen!2sin!4v1700000000000!5m2!1sen!2sin"
-                className="w-full h-full border-0 filter grayscale invert contrast-125"
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-              ></iframe>
             </div>
           </motion.div>
 

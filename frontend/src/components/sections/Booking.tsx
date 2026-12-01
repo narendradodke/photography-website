@@ -104,7 +104,7 @@ export const Booking: React.FC = () => {
           </div>
 
           {/* Right Side: Form */}
-          <div className="lg:col-span-7 p-8 sm:p-12 flex flex-col justify-center">
+          <div className="lg:col-span-7 p-5 sm:p-10 lg:p-12 flex flex-col justify-center">
             {successResult ? (
               <div className="text-center py-10 space-y-4">
                 <div className="w-16 h-16 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] flex items-center justify-center mx-auto">

@@ -1,6 +1,6 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Camera, Menu, X } from 'lucide-react';
-import { NAV_LINKS, SITE_NAME, TAGLINE } from '../../utils/constants';
+import { NAV_LINKS, TAGLINE } from '../../utils/constants';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { useUIStore } from '../../store/uiStore';
 
@@ -27,15 +27,16 @@ export const Navbar: React.FC = () => {
     >
       <div className="max-w-7xl mx-auto px-6 lg:px-12 flex items-center justify-between">
         {/* Brand Logo */}
-        <a href="#home" className="flex items-center gap-3 group">
-          <div className="p-2 rounded-full border border-[#D4AF37]/50 group-hover:border-[#D4AF37] group-hover:bg-[#D4AF37]/10 transition-all duration-300">
+        <a href="#home" className="flex items-center gap-3 group min-w-0">
+          <div className="p-2 rounded-full border border-[#D4AF37]/50 group-hover:border-[#D4AF37] group-hover:bg-[#D4AF37]/10 transition-all duration-300 shrink-0">
             <Camera className="w-5 h-5 text-[#D4AF37]" />
           </div>
-          <div className="flex flex-col">
-            <span className="font-serif text-xl sm:text-2xl font-bold tracking-tight text-white dark:text-white light:text-neutral-900 group-hover:text-[#D4AF37] transition-colors">
-              {SITE_NAME}
+          <div className="flex flex-col min-w-0">
+            <span className="flex flex-col font-serif text-sm sm:text-base lg:text-lg font-bold tracking-tight leading-[1.1] text-white dark:text-white light:text-neutral-900 group-hover:text-[#D4AF37] transition-colors">
+              <span>MR PHOTOWALA</span>
+              <span>&amp; KINNU CLICKS</span>
             </span>
-            <span className="text-[9px] uppercase tracking-[0.25em] text-[#D4AF37] -mt-1 font-medium">
+            <span className="text-[8px] sm:text-[9px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#D4AF37] mt-0.5 font-medium">
               {TAGLINE}
             </span>
           </div>

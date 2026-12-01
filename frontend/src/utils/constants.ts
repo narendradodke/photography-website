@@ -15,6 +15,25 @@ export const NAV_LINKS: NavItem[] = [
   { label: 'Contact', href: '#contact' },
 ];
 
+export interface InstagramAccount {
+  brand: string;
+  username: string;
+  url: string;
+}
+
+export const INSTAGRAM_ACCOUNTS: InstagramAccount[] = [
+  {
+    brand: 'MR PHOTOWALA',
+    username: '@_mr_photowala',
+    url: 'https://www.instagram.com/_mr_photowala?evlk=MTZ0bjdldDJuaDRwdQ==',
+  },
+  {
+    brand: 'KINNU CLICKS',
+    username: '@kinnu__clicks__01',
+    url: 'https://www.instagram.com/kinnu__clicks__01?fqnt=MXBqeWI4aXgxOXNnMQ==',
+  },
+];
+
 export const SOCIAL_LINKS = {
   instagram: 'https://instagram.com',
   youtube: 'https://youtube.com',

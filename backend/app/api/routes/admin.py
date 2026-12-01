@@ -364,6 +364,44 @@ def delete_testimonial(
     )
     return {"success": True, "message": "Testimonial deleted."}
 
+@router.post("/testimonials/{test_id}/approve")
+def approve_testimonial(
+    test_id: str,
+    current_admin: Dict[str, Any] = Depends(get_current_admin)
+):
+    existing = repository.get_testimonial_by_id(test_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Review not found.")
+
+    repository.approve_testimonial(test_id)
+    repository.log_activity(
+        admin_username=current_admin["username"],
+        action="APPROVE",
+        entity_type="testimonial",
+        entity_id=test_id,
+        details=f"Approved review by: {existing.get('name')} ({existing.get('brand', 'MR PHOTOWALA')})"
+    )
+    return {"success": True, "status": "APPROVED", "message": "Review approved and published."}
+
+@router.post("/testimonials/{test_id}/hide")
+def hide_testimonial(
+    test_id: str,
+    current_admin: Dict[str, Any] = Depends(get_current_admin)
+):
+    existing = repository.get_testimonial_by_id(test_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Review not found.")
+
+    repository.hide_testimonial(test_id)
+    repository.log_activity(
+        admin_username=current_admin["username"],
+        action="HIDE",
+        entity_type="testimonial",
+        entity_id=test_id,
+        details=f"Hidden review by: {existing.get('name')} ({existing.get('brand', 'MR PHOTOWALA')})"
+    )
+    return {"success": True, "status": "HIDDEN", "message": "Review hidden from public website."}
+
 # ==================== BOOKINGS MANAGEMENT ====================
 
 @router.get("/bookings")

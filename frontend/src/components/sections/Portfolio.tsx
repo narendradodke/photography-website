@@ -105,8 +105,8 @@ export const Portfolio: React.FC = () => {
                   </div>
 
                   {/* Dark & Gold Overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-6">
-                    <div className="transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300 flex items-end justify-between gap-3">
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-5 sm:p-6">
+                    <div className="transform sm:translate-y-4 sm:group-hover:translate-y-0 transition-transform duration-300 flex items-end justify-between gap-3">
                       <div>
                         <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
                           {item.category}

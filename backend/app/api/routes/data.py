@@ -1,12 +1,15 @@
+import html
 import os
 import re
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
 from typing import Optional
 from app.services.storage_service import storage_service
 from app.services import media_storage
 from app.db import repository
 from app.core.config import settings, PROJECT_ROOT
+from app.core.security import public_submission_rate_limiter
+from app.models.admin import PublicReviewCreate
 
 router = APIRouter()
 
@@ -110,6 +113,55 @@ def get_packages():
 @router.get("/testimonials")
 def get_testimonials():
     return storage_service.get_testimonials()
+
+def _sanitize_review_text(text: str) -> str:
+    """Strip HTML tags and normalize whitespace to prevent HTML/script injection."""
+    without_tags = re.sub(r"<[^>]*>", "", text or "")
+    return html.unescape(without_tags).strip()
+
+@router.get("/reviews")
+def get_public_reviews():
+    """Return approved & visible customer reviews along with real calculated stats."""
+    reviews = storage_service.get_testimonials()
+    total_count = len(reviews)
+    avg_rating = round(sum(int(r.get("rating", 5)) for r in reviews) / total_count, 2) if total_count > 0 else 0.0
+    return {
+        "reviews": reviews,
+        "total_count": total_count,
+        "average_rating": avg_rating,
+    }
+
+@router.post("/reviews", status_code=status.HTTP_201_CREATED)
+def submit_public_review(payload: PublicReviewCreate, request: Request):
+    """Public endpoint for customers to submit a review (always stored as PENDING)."""
+    client_ip = request.client.host if request.client else "unknown"
+    if not public_submission_rate_limiter.is_allowed(f"review:{client_ip}"):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many review submissions. Please wait a moment before trying again."
+        )
+
+    clean_name = _sanitize_review_text(payload.customer_name)
+    clean_review = _sanitize_review_text(payload.review_text)
+
+    if len(clean_name) < 2:
+        raise HTTPException(status_code=422, detail="Customer name must be at least 2 characters.")
+    if len(clean_review) < 10:
+        raise HTTPException(status_code=422, detail="Review must be at least 10 characters of meaningful text.")
+
+    review_id = repository.create_public_review({
+        "customer_name": clean_name,
+        "brand": payload.brand,
+        "rating": payload.rating,
+        "review_text": clean_review,
+    })
+
+    return {
+        "success": True,
+        "id": review_id,
+        "status": "PENDING",
+        "message": "Thank you for sharing your experience! Your review has been submitted and is awaiting approval."
+    }
 
 @router.get("/settings/public")
 def get_public_settings():

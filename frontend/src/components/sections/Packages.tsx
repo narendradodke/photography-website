@@ -52,7 +52,7 @@ export const Packages: React.FC = () => {
               `}
             >
               {pkg.popular && (
-                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-[#D4AF37] text-black font-bold text-[10px] uppercase tracking-widest px-4 py-1 rounded-full shadow-md flex items-center gap-1">
+                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#D4AF37] text-black font-bold text-[10px] uppercase tracking-widest px-4 py-1 rounded-full shadow-md flex items-center gap-1">
                   <Sparkles className="w-3 h-3 fill-black" />
                   <span>Most Popular Choice</span>
                 </div>

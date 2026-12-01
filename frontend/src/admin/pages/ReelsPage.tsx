@@ -178,7 +178,7 @@ export const ReelsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top Action Bar */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-serif text-lg font-bold text-white">Cinematics & Video Reels</h3>
           <p className="text-xs text-neutral-400 mt-0.5">
@@ -351,7 +351,7 @@ export const ReelsPage: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs uppercase tracking-widest text-neutral-400 font-semibold mb-1.5">
                 Category

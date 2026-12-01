@@ -2,13 +2,16 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Camera, Lock, User, Eye, EyeOff, ShieldCheck, ArrowRight } from 'lucide-react';
 import { useAdminAuthStore } from '../store/authStore';
-import { SITE_NAME, PHOTOGRAPHER_NAME, TAGLINE } from '../../utils/constants';
+import { useAdminThemeStore } from '../store/themeStore';
+import { AdminThemeToggle } from '../components/AdminThemeToggle';
+import { PHOTOGRAPHER_NAME, TAGLINE } from '../../utils/constants';
 
 export const AdminLoginPage: React.FC = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const { login, isLoading, error, clearError } = useAdminAuthStore();
+  const { theme } = useAdminThemeStore();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -24,7 +27,10 @@ export const AdminLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#070707] text-white flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden select-none">
+    <div className={`admin-theme-root ${theme === 'light' ? 'admin-light' : 'admin-dark'} min-h-screen bg-[#070707] text-white flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden select-none`}>
+      <div className="fixed top-4 right-4 z-20">
+        <AdminThemeToggle />
+      </div>
       {/* Background Subtle Gradient & Vignette */}
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-neutral-900/40 via-[#070707] to-[#070707] pointer-events-none"></div>
 
@@ -37,8 +43,9 @@ export const AdminLoginPage: React.FC = () => {
           <div className="inline-flex items-center justify-center p-3 rounded-full border border-[#D4AF37]/50 bg-[#D4AF37]/10 mb-4 shadow-xl shadow-[#D4AF37]/10">
             <Camera className="w-8 h-8 text-[#D4AF37]" />
           </div>
-          <h1 className="font-serif text-3xl font-bold tracking-tight text-white mb-1">
-            {SITE_NAME}
+          <h1 className="flex flex-col font-serif text-2xl sm:text-3xl font-bold tracking-tight leading-[1.15] text-white mb-2">
+            <span>MR PHOTOWALA</span>
+            <span>&amp; KINNU CLICKS</span>
           </h1>
           <p className="text-[11px] uppercase tracking-[0.25em] text-[#D4AF37] font-semibold">
             {PHOTOGRAPHER_NAME} · Admin Workspace

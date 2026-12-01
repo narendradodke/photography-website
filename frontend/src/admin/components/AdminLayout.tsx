@@ -3,10 +3,12 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { AdminSidebar } from './AdminSidebar';
 import { AdminHeader } from './AdminHeader';
 import { ToastContainer } from './ToastContainer';
+import { useAdminThemeStore } from '../store/themeStore';
 
 export const AdminLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
+  const { theme } = useAdminThemeStore();
 
   const getPageInfo = () => {
     const path = location.pathname;
@@ -20,13 +22,13 @@ export const AdminLayout: React.FC = () => {
     if (path.startsWith('/admin/testimonials')) return { title: 'Client Reviews & Memoirs', subtitle: 'Verify and publish couple reviews' };
     if (path.startsWith('/admin/users')) return { title: 'Administrator Accounts', subtitle: 'Role-based access management' };
     if (path.startsWith('/admin/settings')) return { title: 'Website Global Settings', subtitle: 'Brand, SEO, social & security configuration' };
-    return { title: 'Admin Workspace', subtitle: 'LensFrame Photography Management' };
+    return { title: 'Admin Workspace', subtitle: 'MR PHOTOWALA & KINNU CLICKS Management' };
   };
 
   const { title, subtitle } = getPageInfo();
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] text-white flex">
+    <div className={`admin-theme-root ${theme === 'light' ? 'admin-light' : 'admin-dark'} min-h-screen bg-[#0A0A0A] text-white flex`}>
       {/* Sidebar Navigation */}
       <AdminSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
@@ -38,7 +40,7 @@ export const AdminLayout: React.FC = () => {
           subtitle={subtitle}
         />
 
-        <main className="flex-1 p-6 lg:p-10 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-10 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
       </div>

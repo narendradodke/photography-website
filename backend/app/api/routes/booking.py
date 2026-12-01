@@ -1,8 +1,10 @@
+import logging
 from fastapi import APIRouter, HTTPException, Request, status
 from app.models.booking import BookingCreate, BookingResponse
 from app.services.storage_service import storage_service
 from app.core.security import public_submission_rate_limiter
 
+logger = logging.getLogger("lensframe.booking")
 router = APIRouter()
 
 @router.post("/booking", response_model=BookingResponse)
@@ -22,4 +24,5 @@ def create_booking(payload: BookingCreate, request: Request):
             booking_id=booking_id
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to record booking: {str(e)}")
+        logger.error("Failed to record booking: %s", type(e).__name__)
+        raise HTTPException(status_code=500, detail="Failed to record booking. Please try again later.")

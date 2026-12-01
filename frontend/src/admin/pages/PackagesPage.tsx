@@ -186,7 +186,7 @@ export const PackagesPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top Action Bar */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-serif text-lg font-bold text-white">Investment & Photography Packages</h3>
           <p className="text-xs text-neutral-400 mt-0.5">

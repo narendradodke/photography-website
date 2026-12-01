@@ -61,9 +61,9 @@ export const MobileMenu: React.FC = () => {
               <Phone className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>{CONTACT_INFO.phone}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <Mail className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>{CONTACT_INFO.email}</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <Mail className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+              <span className="break-all">{CONTACT_INFO.email}</span>
             </div>
           </div>
 

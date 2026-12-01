@@ -206,6 +206,16 @@ export async function deleteTestimonial(id: string): Promise<{ success: boolean 
   return res.data;
 }
 
+export async function approveTestimonial(id: string): Promise<{ success: boolean; status: string }> {
+  const res = await adminApiClient.post(`/admin/testimonials/${id}/approve`);
+  return res.data;
+}
+
+export async function hideTestimonial(id: string): Promise<{ success: boolean; status: string }> {
+  const res = await adminApiClient.post(`/admin/testimonials/${id}/hide`);
+  return res.data;
+}
+
 // --- Bookings ---
 export async function getAdminBookings(
   status?: string,
