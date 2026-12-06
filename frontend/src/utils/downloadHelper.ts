@@ -4,12 +4,29 @@
  * Prioritizes FastAPI secure download endpoints, with client-side blob download fallback.
  */
 
-const RAW_API_URL = (typeof import.meta !== 'undefined' && (import.meta as any)?.env?.VITE_API_URL) || 'http://localhost:8000';
-const API_BASE = RAW_API_URL.replace(/\/api\/?$/, '').replace(/\/+$/, '');
+const DEFAULT_API_BASE_URL = 'http://localhost:8000/api';
+
+/**
+ * Normalize API base URL so it always ends with a single `/api` segment
+ * without trailing slashes or duplicate `/api` paths.
+ */
+export function normalizeApiBaseUrl(rawUrl?: string): string {
+  const candidate = (rawUrl ?? '').trim() || DEFAULT_API_BASE_URL;
+  const stripped = candidate.replace(/\/+$/, '');
+  if (!stripped) {
+    return DEFAULT_API_BASE_URL;
+  }
+  return stripped.endsWith('/api') ? stripped : `${stripped}/api`;
+}
+
+const API_BASE = normalizeApiBaseUrl(
+  typeof import.meta !== 'undefined' ? (import.meta as any)?.env?.VITE_API_URL : undefined
+);
 
 export function buildDownloadEndpoint(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  return `${API_BASE}${normalizedPath}`;
+  const withoutApiPrefix = normalizedPath.replace(/^\/api(?=\/|$)/, '');
+  return `${API_BASE}${withoutApiPrefix}`;
 }
 
 export interface DownloadResult {
@@ -27,6 +44,61 @@ function sanitizeFilename(title: string, prefix: string, defaultExt: string): st
   return `lensframe-${prefix}-${slug}${defaultExt}`;
 }
 
+function extractFilenameFromHeaders(response: Response, fallbackFilename: string): string {
+  const disposition = response.headers?.get?.('Content-Disposition') || response.headers?.get?.('content-disposition');
+  if (!disposition) {
+    return fallbackFilename;
+  }
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim());
+    } catch {
+      return fallbackFilename;
+    }
+  }
+  const plainMatch = disposition.match(/filename="?([^";]+)"?/i);
+  if (plainMatch?.[1]) {
+    return plainMatch[1].trim() || fallbackFilename;
+  }
+  return fallbackFilename;
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const objectUrl = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objectUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.URL.revokeObjectURL(objectUrl);
+}
+
+type BackendDownloadOutcome =
+  | { status: 'ok' }
+  | { status: 'http_error'; httpStatus: number }
+  | { status: 'network_error' }
+  | { status: 'empty' };
+
+async function attemptBackendDownload(backendUrl: string, fallbackFilename: string): Promise<BackendDownloadOutcome> {
+  try {
+    const response = await fetch(backendUrl);
+    if (!response.ok) {
+      return { status: 'http_error', httpStatus: response.status };
+    }
+    const blob = await response.blob();
+    if (!blob || blob.size === 0) {
+      return { status: 'empty' };
+    }
+    const resolvedFilename = extractFilenameFromHeaders(response, fallbackFilename);
+    triggerBlobDownload(blob, resolvedFilename);
+    return { status: 'ok' };
+  } catch {
+    return { status: 'network_error' };
+  }
+}
+
 async function triggerDirectDownload(url: string, filename: string): Promise<boolean> {
   if (!url || !url.trim()) {
     return false;
@@ -39,14 +111,10 @@ async function triggerDirectDownload(url: string, filename: string): Promise<boo
       return false;
     }
     const blob = await response.blob();
-    const objectUrl = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = objectUrl;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(objectUrl);
+    if (!blob || blob.size === 0) {
+      return false;
+    }
+    triggerBlobDownload(blob, filename);
     return true;
   } catch {
     // If blob fetch fails due to CORS on a local relative path
@@ -80,15 +148,19 @@ export async function downloadPortfolioPhoto(item: {
   const filename = sanitizeFilename(item.title, 'portfolio', ext);
   const backendUrl = buildDownloadEndpoint(`/api/download/portfolio/${item.id}`);
 
-  const backendOk = await triggerDirectDownload(backendUrl, filename);
-  if (backendOk) {
+  const outcome = await attemptBackendDownload(backendUrl, filename);
+  if (outcome.status === 'ok') {
     return { success: true, message: 'Photo downloaded successfully.' };
   }
 
-  const staticOk = await triggerDirectDownload(item.image, filename);
-  if (staticOk) {
-    return { success: true, message: 'Photo downloaded successfully.' };
+  // Only fall back to static asset when backend is unreachable (network error)
+  if (outcome.status === 'network_error') {
+    const staticOk = await triggerDirectDownload(item.image, filename);
+    if (staticOk) {
+      return { success: true, message: 'Photo downloaded successfully.' };
+    }
   }
+
   return { success: false, message: 'Failed to download high-resolution photo.' };
 }
 
@@ -128,12 +200,21 @@ export async function downloadReelVideo(reel: {
   const filename = sanitizeFilename(reel.title, 'reel', videoExt);
   const backendUrl = buildDownloadEndpoint(`/api/download/reel/${reel.id}`);
 
-  const backendOk = await triggerDirectDownload(backendUrl, filename);
-  if (backendOk) {
+  const outcome = await attemptBackendDownload(backendUrl, filename);
+  if (outcome.status === 'ok') {
     return { success: true, message: 'Reel video downloaded successfully.' };
   }
+  if (outcome.status === 'http_error') {
+    if (outcome.httpStatus === 404) {
+      return { success: false, message: 'Video file is not available on server.' };
+    }
+    return { success: false, message: 'Failed to stream video file.' };
+  }
+  if (outcome.status === 'empty') {
+    return { success: false, message: 'Failed to stream video file.' };
+  }
 
-  // Fallback to local static video file
+  // Fallback to local static video file only when backend is unreachable
   const fallbackOk = await triggerDirectDownload(videoSrc, filename);
   if (fallbackOk) {
     return { success: true, message: 'Reel video downloaded successfully.' };
@@ -156,14 +237,18 @@ export async function downloadAlbumMedia(
   const query = imageUrl ? `?image_url=${encodeURIComponent(imageUrl)}` : '';
   const backendUrl = buildDownloadEndpoint(`/api/download/album/${album.id}${query}`);
 
-  const backendOk = await triggerDirectDownload(backendUrl, filename);
-  if (backendOk) {
+  const outcome = await attemptBackendDownload(backendUrl, filename);
+  if (outcome.status === 'ok') {
     return { success: true, message: 'Album spread downloaded successfully.' };
   }
 
-  const staticOk = await triggerDirectDownload(targetImg, filename);
-  if (staticOk) {
-    return { success: true, message: 'Album spread downloaded successfully.' };
+  // Only fall back to static asset when backend is unreachable (network error)
+  if (outcome.status === 'network_error') {
+    const staticOk = await triggerDirectDownload(targetImg, filename);
+    if (staticOk) {
+      return { success: true, message: 'Album spread downloaded successfully.' };
+    }
   }
+
   return { success: false, message: 'Failed to download album spread.' };
 }
