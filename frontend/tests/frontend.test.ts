@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { buildDownloadEndpoint, downloadReelVideo, downloadPortfolioPhoto, downloadAlbumMedia } from '../src/utils/downloadHelper.ts';
+import {
+  buildDownloadEndpoint,
+  downloadReelVideo,
+  downloadPortfolioPhoto,
+  downloadAlbumMedia,
+  normalizeApiBaseUrl,
+} from '../src/utils/downloadHelper.ts';
 import { INSTAGRAM_ACCOUNTS } from '../src/utils/constants.ts';
 import {
   ADMIN_THEME_STORAGE_KEY,
@@ -210,7 +216,63 @@ test('Form Validation: validates phone and email formatting correctly', () => {
   assert.strictEqual(isValidPhone('abc123'), false);
 });
 
-// 6. Hosted R2 Media & Download Endpoint URL Tests
+// 6. API Base URL Normalization, Hosted Media & Download Endpoint URL Tests
+test('normalizeApiBaseUrl: normalizes /api, non-/api, localhost, and trailing slashes without duplicate /api', () => {
+  assert.strictEqual(
+    normalizeApiBaseUrl('https://backend.example.com/api'),
+    'https://backend.example.com/api'
+  );
+  assert.strictEqual(
+    normalizeApiBaseUrl('https://backend.example.com'),
+    'https://backend.example.com/api'
+  );
+  assert.strictEqual(
+    normalizeApiBaseUrl('http://127.0.0.1:8000/api'),
+    'http://127.0.0.1:8000/api'
+  );
+  assert.strictEqual(
+    normalizeApiBaseUrl('https://backend.example.com/api/'),
+    'https://backend.example.com/api'
+  );
+  assert.strictEqual(
+    normalizeApiBaseUrl('https://backend.example.com/'),
+    'https://backend.example.com/api'
+  );
+  assert.strictEqual(
+    normalizeApiBaseUrl(undefined),
+    'http://localhost:8000/api'
+  );
+});
+
+test('download functions: all three download helpers request /api/download/... without duplicate /api/api', async () => {
+  const requestedUrls: string[] = [];
+  (globalThis as any).fetch = async (url: string) => {
+    requestedUrls.push(url);
+    return {
+      ok: true,
+      status: 200,
+      blob: async () => ({ size: 512, type: 'application/octet-stream' }),
+    };
+  };
+
+  await downloadPortfolioPhoto({ id: 'port-1', title: 'Sunset', image: '/images/portfolio/a.jpg' });
+  await downloadReelVideo({ id: 'reel-1', title: 'Teaser', videoUrl: '/videos/reels/a.mp4' });
+  await downloadAlbumMedia({ id: 'album-1', title: 'Royal', cover: '/images/albums/a.jpg' }, '/images/albums/b.jpg');
+
+  const expectedSuffixes = [
+    '/api/download/portfolio/port-1',
+    '/api/download/reel/reel-1',
+    '/api/download/album/album-1?image_url=%2Fimages%2Falbums%2Fb.jpg',
+  ];
+
+  for (const suffix of expectedSuffixes) {
+    assert.ok(
+      requestedUrls.some((u) => u.endsWith(suffix) && !u.includes('/api/api/')),
+      `Expected requested URLs to include ${suffix} without /api/api/, got: ${JSON.stringify(requestedUrls)}`
+    );
+  }
+});
+
 test('buildDownloadEndpoint: avoids duplicate /api/api prefix', () => {
   const endpoint = buildDownloadEndpoint('/api/download/portfolio/port-1');
   assert.ok(endpoint.endsWith('/api/download/portfolio/port-1'));
@@ -244,6 +306,117 @@ test('downloadReelVideo: hosted R2 mp4 URL downloads instead of opening new tab 
   assert.strictEqual(requestedMethods.includes('HEAD'), false, 'Must not issue HEAD pre-check');
   assert.ok(requestedUrls.some((u) => u.endsWith('/api/download/reel/reel-r2-1')));
   assert.strictEqual(lastCreatedAnchor?.download, 'lensframe-reel-r2-wedding-highlight.mp4');
+});
+
+// 7. Direct GET Download Flow (No HEAD Pre-Check) & Error Handling Regression Tests
+test('downloadPortfolioPhoto, downloadAlbumMedia, downloadReelVideo: issue GET directly without HEAD and preserve Content-Disposition filename', async () => {
+  const calls: Array<{ url: string; method: string }> = [];
+  lastCreatedAnchor = null;
+
+  (globalThis as any).fetch = async (url: string, init?: RequestInit) => {
+    calls.push({ url, method: (init?.method || 'GET').toUpperCase() });
+    return {
+      ok: true,
+      status: 200,
+      headers: {
+        get: (name: string) =>
+          name.toLowerCase() === 'content-disposition'
+            ? 'attachment; filename="lensframe-portfolio-from-header.webp"'
+            : null,
+      },
+      blob: async () => ({ size: 1024, type: 'image/webp' }),
+    };
+  };
+
+  const portRes = await downloadPortfolioPhoto({ id: 'port-1', title: 'Sunset', image: '/images/portfolio/a.webp' });
+  assert.strictEqual(portRes.success, true);
+  assert.strictEqual(lastCreatedAnchor?.download, 'lensframe-portfolio-from-header.webp');
+
+  const albumRes = await downloadAlbumMedia({ id: 'album-1', title: 'Royal', cover: '/images/albums/a.jpg' });
+  assert.strictEqual(albumRes.success, true);
+
+  const reelRes = await downloadReelVideo({ id: 'reel-1', title: 'Teaser', videoUrl: '/videos/reels/a.mp4' });
+  assert.strictEqual(reelRes.success, true);
+
+  assert.strictEqual(calls.length, 3);
+  assert.ok(calls.every((c) => c.method === 'GET'), `Expected only GET requests, got: ${JSON.stringify(calls)}`);
+  assert.ok(calls.every((c) => !c.url.includes('/api/api/')), `Duplicate /api/api/ found in ${JSON.stringify(calls)}`);
+});
+
+test('download helpers: backend 404 and 500 do not silently fall back to static URLs and preserve reel 404 message', async () => {
+  const fetchedUrls: string[] = [];
+  (globalThis as any).fetch = async (url: string) => {
+    fetchedUrls.push(url);
+    return {
+      ok: false,
+      status: url.includes('/reel/') ? 404 : 500,
+      blob: async () => ({ size: 0, type: 'application/json' }),
+    };
+  };
+
+  const portRes = await downloadPortfolioPhoto({ id: 'port-missing', title: 'Missing', image: '/images/portfolio/a.jpg' });
+  assert.strictEqual(portRes.success, false);
+
+  const albumRes = await downloadAlbumMedia({ id: 'album-missing', title: 'Missing', cover: '/images/albums/a.jpg' });
+  assert.strictEqual(albumRes.success, false);
+
+  const reelRes = await downloadReelVideo({ id: 'reel-missing', title: 'Missing', videoUrl: '/videos/reels/a.mp4' });
+  assert.strictEqual(reelRes.success, false);
+  assert.strictEqual(reelRes.message, 'Video file is not available on server.');
+
+  // Must NOT have attempted static fallback URLs after backend HTTP 404/500
+  assert.strictEqual(fetchedUrls.length, 3);
+  assert.ok(fetchedUrls.every((u) => u.includes('/api/download/')));
+});
+
+test('download helpers: network failure falls back safely to static asset path', async () => {
+  const fetchedUrls: string[] = [];
+  lastCreatedAnchor = null;
+
+  (globalThis as any).fetch = async (url: string) => {
+    fetchedUrls.push(url);
+    if (url.includes('/api/download/')) {
+      throw new Error('ECONNREFUSED');
+    }
+    return {
+      ok: true,
+      status: 200,
+      blob: async () => ({ size: 2048, type: 'image/jpeg' }),
+    };
+  };
+
+  const portRes = await downloadPortfolioPhoto({ id: 'port-1', title: 'Offline Test', image: '/images/portfolio/a.jpg' });
+  assert.strictEqual(portRes.success, true);
+  assert.strictEqual(fetchedUrls.length, 2);
+  assert.ok(fetchedUrls[0].endsWith('/api/download/portfolio/port-1'));
+  assert.strictEqual(fetchedUrls[1], '/images/portfolio/a.jpg');
+});
+
+test('download helpers: cloud redirect response and empty-blob protection', async () => {
+  lastCreatedAnchor = null;
+  (globalThis as any).fetch = async () => ({
+    ok: true,
+    status: 200,
+    redirected: true,
+    url: 'https://lensframe-media.s3.us-east-1.amazonaws.com/photo.jpg',
+    blob: async () => ({ size: 4096, type: 'image/jpeg' }),
+  });
+
+  const redirectRes = await downloadPortfolioPhoto({ id: 'port-cloud', title: 'Cloud Photo', image: '/uploads/cloud.jpg' });
+  assert.strictEqual(redirectRes.success, true);
+  assert.strictEqual(lastCreatedAnchor?.download, 'lensframe-portfolio-cloud-photo.jpg');
+
+  // Empty blob must fail safely without triggering anchor download
+  lastCreatedAnchor = null;
+  (globalThis as any).fetch = async () => ({
+    ok: true,
+    status: 200,
+    blob: async () => ({ size: 0, type: 'image/jpeg' }),
+  });
+
+  const emptyBlobRes = await downloadPortfolioPhoto({ id: 'port-empty-blob', title: 'Empty Blob', image: '/uploads/empty.jpg' });
+  assert.strictEqual(emptyBlobRes.success, false);
+  assert.strictEqual(lastCreatedAnchor, null);
 });
 
 // 7. Customer Review Validation & Stats Calculation Tests
@@ -299,6 +472,10 @@ test('Admin Theme: defaults to dark, toggles to light/dark, and persists indepen
   assert.strictEqual(storeMap.get(ADMIN_THEME_STORAGE_KEY), 'light');
   assert.strictEqual(getInitialAdminTheme(), 'light');
 
+  // Public theme key must remain untouched
+  assert.strictEqual(storeMap.get('lensframe_theme'), undefined);
+
   useAdminThemeStore.getState().toggleTheme();
   assert.strictEqual(useAdminThemeStore.getState().theme, 'dark');
+  assert.strictEqual(storeMap.get(ADMIN_THEME_STORAGE_KEY), 'dark');
 });
