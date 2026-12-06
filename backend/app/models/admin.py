@@ -22,12 +22,12 @@ class LoginResponse(BaseModel):
 
 class PasswordChangeRequest(BaseModel):
     current_password: str = Field(..., min_length=1)
-    new_password: str = Field(..., min_length=8, description="Minimum 8 characters")
+    new_password: str = Field(..., min_length=12, description="Minimum 12 characters")
 
 class AdminCreateRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=50)
     email: EmailStr
-    password: str = Field(..., min_length=8)
+    password: str = Field(..., min_length=12)
     role: str = Field("editor", pattern="^(superadmin|editor)$")
     full_name: str = Field("", max_length=100)
 

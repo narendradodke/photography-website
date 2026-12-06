@@ -931,3 +931,125 @@ def test_no_hardcoded_secret_or_admin_password_defaults(tmp_path):
         settings.DATABASE_PATH = orig_db
         settings.INITIAL_ADMIN_PASSWORD = orig_pw
 
+
+def test_admin_password_minimum_length_validation():
+    from pydantic import ValidationError
+    from app.models.admin import PasswordChangeRequest
+
+    with pytest.raises(ValidationError):
+        PasswordChangeRequest(current_password="oldpassword12", new_password="a" * 11)
+
+    valid_change = PasswordChangeRequest(
+        current_password="oldpassword12",
+        new_password="a" * 12,
+    )
+    assert len(valid_change.new_password) == 12
+
+    with pytest.raises(ValidationError):
+        AdminCreateRequest(
+            username="newadmin",
+            email="newadmin@example.com",
+            password="b" * 11,
+            role="editor",
+        )
+
+    valid_create = AdminCreateRequest(
+        username="newadmin",
+        email="newadmin@example.com",
+        password="b" * 12,
+        role="editor",
+    )
+    assert len(valid_create.password) == 12
+
+    # LoginRequest remains backward-compatible with existing shorter passwords
+    login_req = LoginRequest(username="admin", password="abcd")
+    assert login_req.password == "abcd"
+
+
+def test_app_lifespan_cleanup_and_pool_shutdown():
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+
+    # 1. Normal startup runs both cleanups and shutdown closes PG pool
+    with patch.object(main_module.repository, "cleanup_expired_rate_limits") as mock_rl, \
+         patch.object(main_module.repository, "cleanup_expired_revoked_tokens") as mock_rt, \
+         patch.object(main_module, "close_pg_pool") as mock_close:
+        with TestClient(main_module.app) as client:
+            res = client.get("/api/health")
+            assert res.status_code == 200
+        mock_rl.assert_called_once()
+        mock_rt.assert_called_once()
+        mock_close.assert_called_once()
+
+    # 2. Independent failure handling: first cleanup raising does not block second cleanup or startup/shutdown
+    with patch.object(main_module.repository, "cleanup_expired_rate_limits", side_effect=RuntimeError("boom")) as mock_rl, \
+         patch.object(main_module.repository, "cleanup_expired_revoked_tokens") as mock_rt, \
+         patch.object(main_module, "close_pg_pool") as mock_close:
+        with TestClient(main_module.app) as client:
+            res = client.get("/api/health")
+            assert res.status_code == 200
+        mock_rl.assert_called_once()
+        mock_rt.assert_called_once()
+        mock_close.assert_called_once()
+
+
+def test_periodic_cleanup_execution():
+    import asyncio
+    from unittest.mock import patch
+    import app.main as main_module
+
+    sleep_calls = 0
+
+    async def fake_sleep(seconds: float):
+        nonlocal sleep_calls
+        sleep_calls += 1
+        if sleep_calls >= 3:
+            raise asyncio.CancelledError()
+
+    with patch.object(main_module.asyncio, "sleep", side_effect=fake_sleep), \
+         patch.object(main_module.repository, "cleanup_expired_rate_limits") as mock_rl, \
+         patch.object(main_module.repository, "cleanup_expired_revoked_tokens") as mock_rt:
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(main_module.run_periodic_cleanup(interval_seconds=3600))
+        assert mock_rl.call_count == 2
+        assert mock_rt.call_count == 2
+
+
+def test_periodic_cleanup_resilience():
+    import asyncio
+    from unittest.mock import patch
+    import app.main as main_module
+
+    sleep_calls = 0
+
+    async def fake_sleep(seconds: float):
+        nonlocal sleep_calls
+        sleep_calls += 1
+        if sleep_calls >= 3:
+            raise asyncio.CancelledError()
+
+    with patch.object(main_module.asyncio, "sleep", side_effect=fake_sleep), \
+         patch.object(main_module.repository, "cleanup_expired_rate_limits", side_effect=[RuntimeError("iteration-1-fail"), None]) as mock_rl, \
+         patch.object(main_module.repository, "cleanup_expired_revoked_tokens") as mock_rt:
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(main_module.run_periodic_cleanup(interval_seconds=3600))
+        assert mock_rl.call_count == 2
+        assert mock_rt.call_count == 2
+
+
+def test_revoked_token_cleanup_failure_is_independent():
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+
+    with patch.object(main_module.repository, "cleanup_expired_rate_limits") as mock_rl, \
+         patch.object(main_module.repository, "cleanup_expired_revoked_tokens", side_effect=RuntimeError("token-cleanup-fail")) as mock_rt, \
+         patch.object(main_module, "close_pg_pool") as mock_close:
+        with TestClient(main_module.app) as client:
+            res = client.get("/api/health")
+            assert res.status_code == 200
+        mock_rl.assert_called_once()
+        mock_rt.assert_called_once()
+        mock_close.assert_called_once()
+
