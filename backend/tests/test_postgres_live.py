@@ -1089,3 +1089,22 @@ def test_pg_live_password_change_invalidates_old_jwt(isolated_pg_schema):
         assert client.get("/api/auth/me", headers=new_headers).status_code == 200
         assert client.post("/api/auth/logout", headers=new_headers).status_code == 200
         assert client.get("/api/auth/me", headers=new_headers).status_code == 401
+
+
+def test_pg_live_dashboard_stats_monthly_bookings(isolated_pg_schema):
+    from datetime import datetime, timezone
+    from app.db import repository
+
+    booking_id = f"BK-PG-{uuid.uuid4().hex[:8]}"
+    repository.create_booking({
+        "booking_id": booking_id,
+        "full_name": "PG Stats Client",
+        "phone": "+91 98765 11111",
+        "package_tier": "Signature",
+        "event_date": "2026-12-20",
+        "message": "PostgreSQL dashboard stats test",
+    })
+    expected_month = datetime.now(timezone.utc).strftime("%Y-%m")
+    stats = repository.get_dashboard_stats()
+    by_month = {entry["month"]: entry["count"] for entry in stats["monthly_bookings"]}
+    assert by_month.get(expected_month, 0) >= 1

@@ -1053,3 +1053,190 @@ def test_revoked_token_cleanup_failure_is_independent():
         mock_rt.assert_called_once()
         mock_close.assert_called_once()
 
+
+def test_get_dashboard_stats_monthly_bookings_and_no_sqlite_strftime():
+    import inspect
+    from unittest.mock import MagicMock, patch
+
+    source = inspect.getsource(repository.get_dashboard_stats)
+    assert "strftime(" not in source
+    assert "substr(created_at, 1, 7)" in source
+
+    # 1. SQLite execution with multi-month ISO-8601 created_at timestamps
+    conn = repository.get_db_connection()
+    try:
+        conn.execute(
+            """
+            INSERT INTO bookings (booking_id, full_name, phone, package_tier, event_date, message, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            ("BK-STAT-JAN", "Test Jan", "+91 90000 00001", "Royal", "2026-01-15", "", "confirmed", "2026-01-10T10:00:00+00:00", "2026-01-10T10:00:00+00:00"),
+        )
+        conn.execute(
+            """
+            INSERT INTO bookings (booking_id, full_name, phone, package_tier, event_date, message, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            ("BK-STAT-FEB", "Test Feb", "+91 90000 00002", "Royal", "2026-02-20", "", "pending", "2026-02-05T12:30:00+00:00", "2026-02-05T12:30:00+00:00"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    stats = repository.get_dashboard_stats()
+    by_month = {entry["month"]: entry["count"] for entry in stats["monthly_bookings"]}
+    assert by_month.get("2026-01", 0) >= 1
+    assert by_month.get("2026-02", 0) >= 1
+
+    # 2. PostgreSQL-compatible SQL check via mocked connection
+    executed_queries = []
+    mock_cur = MagicMock()
+
+    def _exec(sql, params=None):
+        executed_queries.append(sql)
+        res = MagicMock()
+        if "AS month" in sql:
+            res.fetchall.return_value = [{"month": "2026-02", "count": 2}, {"month": "2026-01", "count": 1}]
+        elif "SELECT *" in sql:
+            res.fetchall.return_value = []
+        else:
+            res.fetchone.return_value = [0]
+        return res
+
+    mock_cur.execute.side_effect = _exec
+    mock_conn = MagicMock()
+    mock_conn.cursor.return_value = mock_cur
+
+    with patch.object(repository, "get_db_connection", return_value=mock_conn):
+        pg_stats = repository.get_dashboard_stats()
+
+    assert pg_stats["monthly_bookings"] == [
+        {"month": "2026-01", "count": 1},
+        {"month": "2026-02", "count": 2},
+    ]
+    assert all("strftime(" not in q.lower() for q in executed_queries)
+    assert any("substr(created_at, 1, 7)" in q for q in executed_queries)
+
+
+def test_pg_pool_connect_timeout_configuration():
+    import psycopg2.pool
+    from unittest.mock import MagicMock, patch
+    from app.db import engine as db_engine
+
+    orig_url = settings.DATABASE_URL
+    orig_timeout = settings.DATABASE_TIMEOUT_SECONDS
+    orig_pool = db_engine._pg_pool
+    try:
+        # 1. Normal bounded timeout from DATABASE_TIMEOUT_SECONDS
+        db_engine._pg_pool = None
+        settings.DATABASE_URL = "postgresql://user:pw@localhost:5432/test_db"
+        settings.DATABASE_TIMEOUT_SECONDS = 15
+        with patch.object(psycopg2.pool, "ThreadedConnectionPool", return_value=MagicMock()) as mock_pool:
+            db_engine._get_pg_pool()
+            assert mock_pool.call_args.kwargs["connect_timeout"] == 15
+
+        # 2. Upper bound clamped to 30s
+        db_engine._pg_pool = None
+        settings.DATABASE_TIMEOUT_SECONDS = 120
+        with patch.object(psycopg2.pool, "ThreadedConnectionPool", return_value=MagicMock()) as mock_pool:
+            db_engine._get_pg_pool()
+            assert mock_pool.call_args.kwargs["connect_timeout"] == 30
+
+        # 3. Lower bound clamped to 1s
+        db_engine._pg_pool = None
+        settings.DATABASE_TIMEOUT_SECONDS = 0
+        with patch.object(psycopg2.pool, "ThreadedConnectionPool", return_value=MagicMock()) as mock_pool:
+            db_engine._get_pg_pool()
+            assert mock_pool.call_args.kwargs["connect_timeout"] == 1
+
+        # 4. Explicit connect_timeout in DSN is preserved (not overridden)
+        db_engine._pg_pool = None
+        settings.DATABASE_URL = "postgresql://user:pw@localhost:5432/test_db?connect_timeout=7"
+        settings.DATABASE_TIMEOUT_SECONDS = 25
+        with patch.object(psycopg2.pool, "ThreadedConnectionPool", return_value=MagicMock()) as mock_pool:
+            db_engine._get_pg_pool()
+            assert "connect_timeout" not in mock_pool.call_args.kwargs
+    finally:
+        db_engine._pg_pool = orig_pool
+        settings.DATABASE_URL = orig_url
+        settings.DATABASE_TIMEOUT_SECONDS = orig_timeout
+
+
+def test_pg_wrapper_close_evicts_dead_connection_on_rollback_failure():
+    from unittest.mock import MagicMock
+    from app.db import engine as db_engine
+
+    # 1. rollback() raises during close -> must still call putconn(..., close=True)
+    raw_conn = MagicMock()
+    raw_conn.closed = 0
+    raw_conn.autocommit = False
+    raw_conn.rollback.side_effect = OSError("server closed the connection unexpectedly")
+    pool = MagicMock()
+
+    wrapper = db_engine.PostgresConnectionWrapper(raw_conn, pool=pool)
+    wrapper.close()
+    pool.putconn.assert_called_once_with(raw_conn, close=True)
+
+    # 2. raw_conn.closed already truthy -> must call putconn(..., close=True)
+    closed_conn = MagicMock()
+    closed_conn.closed = 1
+    pool2 = MagicMock()
+    wrapper2 = db_engine.PostgresConnectionWrapper(closed_conn, pool=pool2)
+    wrapper2.close()
+    pool2.putconn.assert_called_once_with(closed_conn, close=True)
+
+
+def test_pg_pool_recovery_after_failed_connection():
+    from unittest.mock import patch
+    from app.db import engine as db_engine
+
+    class FailingRollbackConn:
+        def __init__(self, fail_rollback=False):
+            self.closed = 0
+            self.autocommit = False
+            self.fail_rollback = fail_rollback
+
+        def rollback(self):
+            if self.fail_rollback:
+                raise OSError("broken socket")
+
+        def close(self):
+            self.closed = 1
+
+    class TrackingPool:
+        def __init__(self, conns):
+            self._pool = list(conns)
+            self._used = set()
+            self.returned = []
+
+        def getconn(self):
+            conn = self._pool.pop(0)
+            self._used.add(conn)
+            return conn
+
+        def putconn(self, conn, close=False):
+            self._used.discard(conn)
+            self.returned.append((conn, close))
+            if close:
+                conn.close()
+            else:
+                self._pool.append(conn)
+
+    bad_conn = FailingRollbackConn(fail_rollback=True)
+    good_conn = FailingRollbackConn(fail_rollback=False)
+    pool = TrackingPool([bad_conn, good_conn])
+
+    with patch.object(db_engine, "get_database_engine_type", return_value="postgresql"), \
+         patch.object(db_engine, "_get_pg_pool", return_value=pool):
+        w1 = db_engine.get_connection()
+        assert w1._conn is bad_conn
+        w1.close()
+        assert bad_conn not in pool._used
+        assert (bad_conn, True) in pool.returned
+
+        w2 = db_engine.get_connection()
+        assert w2._conn is good_conn
+        w2.close()
+        assert good_conn not in pool._used
+        assert (good_conn, False) in pool.returned
+
