@@ -3,6 +3,7 @@
 import logging
 import mimetypes
 import os
+import re
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import urlparse
 
@@ -87,9 +88,75 @@ def get_r2_client():
         raise MediaStorageError(f"Failed to initialize R2 client ({type(exc).__name__}).") from None
 
 
+_IMAGEKIT_DIAGNOSTIC_MAX_LEN = 200
+_AUTH_HEADER_VALUE_RE = re.compile(r"(?i)\b(?:Basic|Bearer)\s+[A-Za-z0-9+/=._-]+")
+
+
+def _sanitize_imagekit_log_value(
+    value: Any,
+    secrets: Tuple[str, ...] = (),
+    max_len: int = _IMAGEKIT_DIAGNOSTIC_MAX_LEN,
+) -> str:
+    """Normalize, redact secrets/auth tokens, and truncate a diagnostic string."""
+    if value is None or not isinstance(value, str):
+        return ""
+    cleaned = re.sub(r"[\r\n\t]+", " ", value).strip()
+    cleaned = _AUTH_HEADER_VALUE_RE.sub("[REDACTED]", cleaned)
+    for secret in secrets:
+        if secret and len(secret) >= 4:
+            cleaned = cleaned.replace(secret, "[REDACTED]")
+    if len(cleaned) > max_len:
+        return cleaned[: max_len - 3] + "..."
+    return cleaned
+
+
+def _log_imagekit_error_diagnostics(response: Any, secrets: Tuple[str, ...]) -> None:
+    """Log sanitized ImageKit upload error details without exposing credentials or raw bodies."""
+    status_code = getattr(response, "status_code", 0)
+    payload = None
+    try:
+        parsed = response.json()
+        if isinstance(parsed, dict):
+            payload = parsed
+    except Exception:
+        payload = None
+
+    if payload is not None:
+        msg = _sanitize_imagekit_log_value(payload.get("message"), secrets=secrets)
+        help_text = _sanitize_imagekit_log_value(payload.get("help"), secrets=secrets)
+        if msg or help_text:
+            logger.error(
+                "ImageKit upload rejected with HTTP %s (message=%r, help=%r)",
+                status_code,
+                msg,
+                help_text,
+            )
+            return
+
+    headers = getattr(response, "headers", None)
+
+    def _safe_header(name: str) -> str:
+        if headers is None or not hasattr(headers, "get"):
+            return ""
+        try:
+            val = headers.get(name)
+        except Exception:
+            return ""
+        return _sanitize_imagekit_log_value(val, secrets=secrets, max_len=120)
+
+    logger.error(
+        "ImageKit upload rejected with HTTP %s (content_type=%r, server=%r, cf_ray=%r)",
+        status_code,
+        _safe_header("content-type"),
+        _safe_header("server"),
+        _safe_header("cf-ray"),
+    )
+
+
 def _save_media_imagekit(file_bytes: bytes, safe_name: str, resolved_ct: str) -> str:
     """Upload validated media bytes to ImageKit via server-side Upload API."""
     private_key = (getattr(settings, "IMAGEKIT_PRIVATE_KEY", "") or "").strip()
+    public_key = (getattr(settings, "IMAGEKIT_PUBLIC_KEY", "") or "").strip()
     url_endpoint = (getattr(settings, "IMAGEKIT_URL_ENDPOINT", "") or "").strip().rstrip("/")
     if not private_key or not url_endpoint:
         raise MediaStorageError("ImageKit storage is not fully configured.")
@@ -116,7 +183,7 @@ def _save_media_imagekit(file_bytes: bytes, safe_name: str, resolved_ct: str) ->
         raise MediaStorageError(f"ImageKit upload failed ({type(exc).__name__}).") from None
 
     if response.status_code not in {200, 201}:
-        logger.error("ImageKit upload rejected with HTTP %d", response.status_code)
+        _log_imagekit_error_diagnostics(response, secrets=(private_key, public_key))
         raise MediaStorageError(f"ImageKit upload failed (HTTP {response.status_code}).")
 
     try:

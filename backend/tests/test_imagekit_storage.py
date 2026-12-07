@@ -223,3 +223,97 @@ def test_imagekit_download_streaming_and_local_regression(tmp_path, monkeypatch)
 
     # ImageKit deletion intentionally no-ops without fileId
     assert media_storage.delete_media("https://ik.imagekit.io/7gkbcsmuw/uploads/bridal123.jpg") is False
+
+
+def test_imagekit_403_json_diagnostics_redacts_secrets_and_keeps_generic_api_error(monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setattr(settings, "STORAGE_BACKEND", "imagekit")
+    monkeypatch.setattr(settings, "IMAGEKIT_PUBLIC_KEY", "public_key_leak_check")
+    monkeypatch.setattr(settings, "IMAGEKIT_PRIVATE_KEY", "private_secret_key_leak_check")
+    monkeypatch.setattr(settings, "IMAGEKIT_URL_ENDPOINT", "https://ik.imagekit.io/7gkbcsmuw")
+
+    long_help = ("Verify API key permissions in ImageKit dashboard. " * 10).strip()
+
+    def _fail_403_json(url, **kwargs):
+        resp = MagicMock()
+        resp.status_code = 403
+        resp.headers = {"content-type": "application/json"}
+        resp.json.return_value = {
+            "message": "Forbidden for key private_secret_key_leak_check and Basic c2VjcmV0Og==\ncheck",
+            "help": long_help,
+        }
+        return resp
+
+    monkeypatch.setattr(httpx, "post", _fail_403_json)
+
+    headers = _admin_headers()
+    fake_jpg = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+    with caplog.at_level(logging.ERROR, logger="lensframe.storage"):
+        with TestClient(app) as client:
+            res = client.post(
+                "/api/admin/upload",
+                headers=headers,
+                files={"file": ("secret-test.jpg", io.BytesIO(fake_jpg), "image/jpeg")},
+            )
+
+    assert res.status_code == 502
+    assert res.json()["detail"] == "ImageKit upload failed (HTTP 403)."
+    assert "private_secret_key_leak_check" not in res.text
+    assert "Verify API key permissions" not in res.text
+
+    log_output = caplog.text
+    assert "HTTP 403" in log_output
+    assert "[REDACTED]" in log_output
+    assert "..." in log_output
+    assert "private_secret_key_leak_check" not in log_output
+    assert "c2VjcmV0Og==" not in log_output
+    assert "public_key_leak_check" not in log_output
+
+
+def test_imagekit_403_non_json_logs_only_safe_metadata(monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setattr(settings, "STORAGE_BACKEND", "imagekit")
+    monkeypatch.setattr(settings, "IMAGEKIT_PUBLIC_KEY", "public_key_nonjson")
+    monkeypatch.setattr(settings, "IMAGEKIT_PRIVATE_KEY", "private_key_nonjson")
+    monkeypatch.setattr(settings, "IMAGEKIT_URL_ENDPOINT", "https://ik.imagekit.io/7gkbcsmuw")
+
+    def _fail_403_html(url, **kwargs):
+        resp = MagicMock()
+        resp.status_code = 403
+        resp.json.side_effect = ValueError("not json")
+        resp.text = "<html><body>Cloudflare WAF block SECRET_BODY_TOKEN</body></html>"
+        resp.headers = {
+            "content-type": "text/html; charset=utf-8",
+            "server": "cloudflare",
+            "cf-ray": "9123456789abcdef-BOM",
+            "set-cookie": "session=supersecretcookie",
+            "authorization": "Basic c2VjcmV0",
+        }
+        return resp
+
+    monkeypatch.setattr(httpx, "post", _fail_403_html)
+
+    headers = _admin_headers()
+    fake_jpg = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+    with caplog.at_level(logging.ERROR, logger="lensframe.storage"):
+        with TestClient(app) as client:
+            res = client.post(
+                "/api/admin/upload",
+                headers=headers,
+                files={"file": ("waf-test.jpg", io.BytesIO(fake_jpg), "image/jpeg")},
+            )
+
+    assert res.status_code == 502
+    assert res.json()["detail"] == "ImageKit upload failed (HTTP 403)."
+
+    log_output = caplog.text
+    assert "HTTP 403" in log_output
+    assert "text/html; charset=utf-8" in log_output
+    assert "cloudflare" in log_output
+    assert "9123456789abcdef-BOM" in log_output
+    assert "private_key_nonjson" not in log_output
+    assert "supersecretcookie" not in log_output
+    assert "c2VjcmV0" not in log_output
+    assert "SECRET_BODY_TOKEN" not in log_output
