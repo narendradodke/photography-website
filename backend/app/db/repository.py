@@ -951,9 +951,9 @@ def get_dashboard_stats() -> Dict[str, Any]:
 
     # Monthly analytics (last 6 months)
     monthly_rows = cur.execute("""
-    SELECT strftime('%Y-%m', created_at) AS month, COUNT(*) AS count
+    SELECT substr(created_at, 1, 7) AS month, COUNT(*) AS count
     FROM bookings
-    GROUP BY strftime('%Y-%m', created_at)
+    GROUP BY substr(created_at, 1, 7)
     ORDER BY month DESC
     LIMIT 6;
     """).fetchall()

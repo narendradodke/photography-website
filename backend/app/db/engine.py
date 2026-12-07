@@ -362,12 +362,17 @@ class PostgresConnectionWrapper:
             return
         self._closed = True
         if self._pool:
-            try:
-                if not getattr(self._conn, "closed", False):
+            discard = bool(getattr(self._conn, "closed", False))
+            if not discard:
+                try:
                     if not getattr(self._conn, "autocommit", True):
                         self._conn.rollback()
                     self._conn.autocommit = False
-                self._pool.putconn(self._conn)
+                except Exception as e:
+                    discard = True
+                    logger.warning("Discarding broken PostgreSQL connection on close: %s", type(e).__name__)
+            try:
+                self._pool.putconn(self._conn, close=discard)
             except Exception as e:
                 logger.warning("Error returning connection to pool: %s", type(e).__name__)
         else:
@@ -393,11 +398,16 @@ def _get_pg_pool():
             import psycopg2.pool
             minconn = max(1, getattr(settings, "DATABASE_POOL_MIN", 1))
             maxconn = max(minconn, getattr(settings, "DATABASE_POOL_SIZE", 5) + max(0, getattr(settings, "DATABASE_MAX_OVERFLOW", 0)))
-            _pg_pool = psycopg2.pool.ThreadedConnectionPool(
-                minconn=minconn,
-                maxconn=maxconn,
-                dsn=settings.DATABASE_URL
-            )
+            raw_timeout = getattr(settings, "DATABASE_TIMEOUT_SECONDS", 30)
+            connect_timeout = max(1, min(int(raw_timeout), 30))
+            pool_kwargs = {
+                "minconn": minconn,
+                "maxconn": maxconn,
+                "dsn": settings.DATABASE_URL,
+            }
+            if "connect_timeout=" not in (settings.DATABASE_URL or ""):
+                pool_kwargs["connect_timeout"] = connect_timeout
+            _pg_pool = psycopg2.pool.ThreadedConnectionPool(**pool_kwargs)
             logger.info("Initialized PostgreSQL connection pool (minconn=%d, maxconn=%d)", minconn, maxconn)
         except Exception as e:
             logger.error("Failed to initialize PostgreSQL pool: %s", type(e).__name__)
