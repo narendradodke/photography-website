@@ -57,7 +57,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.APP_NAME,
-    description="Backend API for LensFrame — Arjun Sharma Photography Portfolio & Admin Management",
+    description="Backend API for MR PHOTOWALA & KINNU CLICKS Photography Portfolio & Admin Management",
     version="2.0.0",
     lifespan=lifespan,
 )
@@ -96,7 +96,7 @@ app.include_router(data.router, prefix="/api", tags=["Content"])
 @app.get("/")
 def root():
     return {
-        "message": "Welcome to LensFrame Photography API",
+        "message": "Welcome to MR PHOTOWALA & KINNU CLICKS Photography API",
         "docs_url": "/docs",
         "health_check": "/api/health"
     }

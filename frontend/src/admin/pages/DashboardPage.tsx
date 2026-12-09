@@ -93,7 +93,7 @@ export const DashboardPage: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 bg-gradient-to-r from-[#141414] via-[#161616] to-[#121212] border border-neutral-800 rounded">
         <div>
           <span className="text-[10px] uppercase tracking-[0.25em] text-[#D4AF37] font-semibold">
-            LensFrame Studio Intelligence
+            MR PHOTOWALA &amp; KINNU CLICKS Studio Intelligence
           </span>
           <h2 className="font-serif text-2xl font-bold text-white mt-1">
             Studio Overview & Performance

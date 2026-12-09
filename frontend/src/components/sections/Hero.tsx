@@ -1,7 +1,8 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { InstagramIcon } from '../ui/SocialIcons';
+import { InstagramIcon, WhatsAppIcon } from '../ui/SocialIcons';
 import { InstagramAccountSelector } from '../ui/InstagramAccountSelector';
+import { WhatsAppAccountSelector } from '../ui/WhatsAppAccountSelector';
 
 export const Hero: React.FC = () => {
   return (
@@ -72,6 +73,13 @@ export const Hero: React.FC = () => {
           >
             <InstagramIcon size={16} />
           </InstagramAccountSelector>
+
+          <WhatsAppAccountSelector
+            className="p-2.5 rounded-full border border-[#D4AF37]/50 bg-black/40 hover:bg-[#D4AF37] text-[#D4AF37] hover:text-black transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#D4AF37] shadow-lg shrink-0"
+            ariaLabel="Open WhatsApp account selector"
+          >
+            <WhatsAppIcon size={16} />
+          </WhatsAppAccountSelector>
 
           <a
             href="#portfolio"

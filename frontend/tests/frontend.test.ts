@@ -7,7 +7,7 @@ import {
   downloadAlbumMedia,
   normalizeApiBaseUrl,
 } from '../src/utils/downloadHelper.ts';
-import { INSTAGRAM_ACCOUNTS } from '../src/utils/constants.ts';
+import { INSTAGRAM_ACCOUNTS, WHATSAPP_ACCOUNTS } from '../src/utils/constants.ts';
 import {
   ADMIN_THEME_STORAGE_KEY,
   getInitialAdminTheme,
@@ -445,13 +445,30 @@ test('INSTAGRAM_ACCOUNTS: contains both MR PHOTOWALA and KINNU CLICKS with exact
   assert.deepStrictEqual(INSTAGRAM_ACCOUNTS[0], {
     brand: 'MR PHOTOWALA',
     username: '@_mr_photowala',
-    url: 'https://www.instagram.com/_mr_photowala?evlk=MTZ0bjdldDJuaDRwdQ==',
+    url: 'https://www.instagram.com/_mr_photowala/',
   });
 
   assert.deepStrictEqual(INSTAGRAM_ACCOUNTS[1], {
     brand: 'KINNU CLICKS',
     username: '@kinnu__clicks__01',
-    url: 'https://www.instagram.com/kinnu__clicks__01?fqnt=MXBqeWI4aXgxOXNnMQ==',
+    url: 'https://www.instagram.com/kinnu__clicks__01/',
+  });
+});
+
+// 10. Dual WhatsApp Account Configuration Tests
+test('WHATSAPP_ACCOUNTS: contains both MR PHOTOWALA and KINNU CLICKS with exact phone numbers and wa.me URLs', () => {
+  assert.strictEqual(WHATSAPP_ACCOUNTS.length, 2);
+
+  assert.deepStrictEqual(WHATSAPP_ACCOUNTS[0], {
+    brand: 'MR PHOTOWALA',
+    phone: '7389963049',
+    url: 'https://wa.me/917389968049',
+  });
+
+  assert.deepStrictEqual(WHATSAPP_ACCOUNTS[1], {
+    brand: 'KINNU CLICKS',
+    phone: '9770898047',
+    url: 'https://wa.me/919770898047',
   });
 });
 

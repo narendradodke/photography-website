@@ -10,7 +10,7 @@ PROJECT_ROOT = os.path.dirname(BACKEND_DIR)
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="allow")
     
-    APP_NAME: str = "LensFrame API"
+    APP_NAME: str = "MR PHOTOWALA & KINNU CLICKS API"
     DEBUG: bool = True
     HOST: str = "0.0.0.0"
     PORT: int = 8000
@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
-    NOTIFY_EMAIL: str = "arjun@lensframe.com"
+    NOTIFY_EMAIL: str = "mrphotowala@gmail.com"
 
 
     # Environment

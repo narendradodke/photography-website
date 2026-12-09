@@ -1,7 +1,9 @@
 import React from 'react';
 import { Camera, X, Phone, Mail } from 'lucide-react';
-import { InstagramIcon, YoutubeIcon, FacebookIcon, TwitterIcon } from '../ui/SocialIcons';
-import { NAV_LINKS, SITE_NAME, TAGLINE, SOCIAL_LINKS, CONTACT_INFO } from '../../utils/constants';
+import { InstagramIcon, YoutubeIcon, FacebookIcon, TwitterIcon, WhatsAppIcon } from '../ui/SocialIcons';
+import { InstagramAccountSelector } from '../ui/InstagramAccountSelector';
+import { WhatsAppAccountSelector } from '../ui/WhatsAppAccountSelector';
+import { NAV_LINKS, SITE_NAME, TAGLINE, SOCIAL_LINKS, BRAND_CONTACTS } from '../../utils/constants';
 import { useUIStore } from '../../store/uiStore';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
@@ -19,13 +21,13 @@ export const MobileMenu: React.FC = () => {
       />
 
       {/* Drawer */}
-      <div className="relative ml-auto w-full max-w-sm bg-[#0E0E0E] dark:bg-[#0E0E0E] light:bg-white h-full p-6 flex flex-col justify-between border-l border-white/10 dark:border-white/10 light:border-neutral-200 z-10 animate-fade-in shadow-2xl">
+      <div className="relative ml-auto w-full max-w-sm bg-[#0E0E0E] dark:bg-[#0E0E0E] light:bg-white h-full p-6 flex flex-col justify-between overflow-y-auto border-l border-white/10 dark:border-white/10 light:border-neutral-200 z-10 animate-fade-in shadow-2xl">
         <div>
           {/* Header */}
           <div className="flex items-center justify-between pb-6 border-b border-white/10 dark:border-white/10 light:border-neutral-200">
-            <div className="flex items-center gap-2.5">
-              <Camera className="w-5 h-5 text-[#D4AF37]" />
-              <span className="font-serif text-lg text-white dark:text-white light:text-neutral-900 font-bold">{SITE_NAME}</span>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Camera className="w-5 h-5 text-[#D4AF37] shrink-0" />
+              <span className="font-serif text-sm leading-tight text-white dark:text-white light:text-neutral-900 font-bold truncate">{SITE_NAME}</span>
             </div>
             <div className="flex items-center gap-2">
               <ThemeToggle />
@@ -56,22 +58,44 @@ export const MobileMenu: React.FC = () => {
 
         {/* Footer info */}
         <div className="pt-6 border-t border-white/10 dark:border-white/10 light:border-neutral-200 flex flex-col gap-4">
-          <div className="text-xs text-neutral-400 dark:text-neutral-400 light:text-neutral-600 flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <Phone className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>{CONTACT_INFO.phone}</span>
-            </div>
-            <div className="flex items-center gap-2 min-w-0">
-              <Mail className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-              <span className="break-all">{CONTACT_INFO.email}</span>
-            </div>
+          <div className="text-xs text-neutral-400 dark:text-neutral-400 light:text-neutral-600 grid grid-cols-1 gap-3">
+            {BRAND_CONTACTS.map((item) => (
+              <div key={item.brand} className="flex flex-col gap-1">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#D4AF37]">
+                  {item.brand}
+                </span>
+                <a
+                  href={`tel:${item.phone}`}
+                  className="flex items-center gap-2 hover:text-[#D4AF37] transition-colors"
+                >
+                  <Phone className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                  <span>{item.phone}</span>
+                </a>
+                <a
+                  href={`mailto:${item.email}`}
+                  className="flex items-center gap-2 min-w-0 hover:text-[#D4AF37] transition-colors"
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                  <span className="break-all">{item.email}</span>
+                </a>
+              </div>
+            ))}
           </div>
 
           {/* Social Links */}
           <div className="flex items-center gap-4 text-neutral-400 dark:text-neutral-400 light:text-neutral-600 pt-2">
-            <a href={SOCIAL_LINKS.instagram} target="_blank" rel="noopener noreferrer" className="hover:text-[#D4AF37] transition-colors" aria-label="Instagram">
+            <InstagramAccountSelector
+              className="hover:text-[#D4AF37] transition-colors"
+              ariaLabel="Instagram"
+            >
               <InstagramIcon size={16} />
-            </a>
+            </InstagramAccountSelector>
+            <WhatsAppAccountSelector
+              className="hover:text-[#D4AF37] transition-colors"
+              ariaLabel="WhatsApp"
+            >
+              <WhatsAppIcon size={16} />
+            </WhatsAppAccountSelector>
             <a href={SOCIAL_LINKS.youtube} target="_blank" rel="noopener noreferrer" className="hover:text-[#D4AF37] transition-colors" aria-label="YouTube">
               <YoutubeIcon size={16} />
             </a>

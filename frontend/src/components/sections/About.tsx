@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Award, Camera, HeartHandshake } from 'lucide-react';
 import { fadeUp } from '../../utils/animations';
@@ -26,20 +26,20 @@ export const About: React.FC = () => {
           >
             {/* Tag */}
             <span className="text-[#D4AF37] text-xs font-semibold uppercase tracking-[0.25em] mb-3 block">
-              About Me
+              About Us
             </span>
 
             {/* Heading */}
             <h2 className="text-3xl sm:text-5xl font-serif font-normal text-white dark:text-white light:text-neutral-900 leading-tight mb-2">
-              Hi, I'm <span className="text-[#D4AF37] italic">Arjun Sharma</span>
+              We Are <span className="text-[#D4AF37] italic">MR PHOTOWALA &amp; KINNU CLICKS</span>
             </h2>
             <h3 className="text-lg text-neutral-400 dark:text-neutral-400 light:text-neutral-600 font-light mb-6 tracking-wide">
-              Photographer & Visual Storyteller
+              Wedding Photography &amp; Visual Storytelling
             </h3>
 
             {/* Bio Paragraph */}
             <p className="text-neutral-300 dark:text-neutral-300 light:text-neutral-700 leading-relaxed text-sm sm:text-base mb-8">
-              Based in Indore and travelling across India and abroad, I specialize in documentary-style wedding photography, high-fashion portraits, and landscape compositions. Over the past five years, I have had the privilege to document more than 500 unforgettable love stories, capturing unguarded laughs, quiet tears of joy, and timeless heirloom frames.
+              Based in Indore and travelling across India and abroad, we specialize in documentary-style wedding photography, high-fashion portraits, and landscape compositions. Over the past five years, we have had the privilege to document more than 500 unforgettable love stories, capturing unguarded laughs, quiet tears of joy, and timeless heirloom frames.
             </p>
 
             {/* Stats Row with icons */}
@@ -69,24 +69,15 @@ export const About: React.FC = () => {
               </div>
             </div>
 
-            {/* Signature & Action */}
-            <div className="flex flex-wrap items-center justify-between gap-6">
-              <div className="flex flex-col">
-                <span className="text-xs uppercase tracking-widest text-neutral-500 mb-1">Signature</span>
-                <span className="font-cursive text-4xl text-[#D4AF37] select-none">
-                  Arjun Sharma
-                </span>
-              </div>
-
-              <div className="flex items-center gap-4">
-                <a
-                  href="#portfolio"
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#D4AF37] hover:bg-[#E6C558] text-black font-semibold text-xs uppercase tracking-wider transition-all"
-                >
-                  <span>View My Work</span>
-                  <ArrowRight className="w-4 h-4" />
-                </a>
-              </div>
+            {/* Action */}
+            <div className="flex flex-wrap items-center gap-4">
+              <a
+                href="#portfolio"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#D4AF37] hover:bg-[#E6C558] text-black font-semibold text-xs uppercase tracking-wider transition-all"
+              >
+                <span>View Our Work</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
             </div>
           </motion.div>
 
@@ -104,13 +95,13 @@ export const About: React.FC = () => {
               <div className="relative rounded-2xl overflow-hidden border border-neutral-800 dark:border-neutral-800 light:border-neutral-300 shadow-2xl">
                 <img
                   src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=800&q=85"
-                  alt="Arjun Sharma Portrait"
+                  alt="MR PHOTOWALA & KINNU CLICKS Studio"
                   className="w-full h-[420px] object-cover object-top transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute bottom-4 left-4 right-4 p-4 rounded-xl bg-black/70 backdrop-blur-md border border-white/10 flex items-center justify-between">
                   <div>
-                    <h4 className="text-white font-serif text-base font-medium">Arjun Sharma</h4>
-                    <p className="text-[11px] text-[#D4AF37] uppercase tracking-wider">Lead Photographer</p>
+                    <h4 className="text-white font-serif text-base font-medium">MR PHOTOWALA &amp; KINNU CLICKS</h4>
+                    <p className="text-[11px] text-[#D4AF37] uppercase tracking-wider">Wedding &amp; Editorial Studio</p>
                   </div>
                   <div className="w-10 h-10 rounded-full bg-[#D4AF37] text-black flex items-center justify-center font-bold">
                     <ArrowRight className="w-4 h-4" />

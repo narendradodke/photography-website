@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Camera, ArrowRight, CheckCircle2 } from 'lucide-react';
-import { InstagramIcon, YoutubeIcon, FacebookIcon, TwitterIcon } from '../ui/SocialIcons';
+import { Camera, ArrowRight, CheckCircle2, Phone, Mail } from 'lucide-react';
+import { InstagramIcon, YoutubeIcon, FacebookIcon, TwitterIcon, WhatsAppIcon } from '../ui/SocialIcons';
 import { InstagramAccountSelector } from '../ui/InstagramAccountSelector';
-import { NAV_LINKS, SITE_NAME, TAGLINE, SOCIAL_LINKS } from '../../utils/constants';
+import { WhatsAppAccountSelector } from '../ui/WhatsAppAccountSelector';
+import { NAV_LINKS, TAGLINE, SOCIAL_LINKS, BRAND_CONTACTS } from '../../utils/constants';
 
 export const Footer: React.FC = () => {
   const [subscribed, setSubscribed] = useState(false);
@@ -34,9 +35,32 @@ export const Footer: React.FC = () => {
             <p className="text-xs uppercase tracking-[0.2em] text-[#D4AF37] font-medium mb-4">
               {TAGLINE}
             </p>
-            <p className="text-sm text-neutral-400 dark:text-neutral-400 light:text-neutral-600 leading-relaxed mb-6">
+            <p className="text-sm text-neutral-400 dark:text-neutral-400 light:text-neutral-600 leading-relaxed mb-5">
               Capturing eternal emotions, intimate silhouettes, and high-fashion editorial weddings across India and exotic destinations worldwide.
             </p>
+            <div className="space-y-3 mb-5 text-xs text-neutral-400 dark:text-neutral-400 light:text-neutral-600">
+              {BRAND_CONTACTS.map((item) => (
+                <div key={item.brand} className="flex flex-col gap-1">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#D4AF37]">
+                    {item.brand}
+                  </span>
+                  <a
+                    href={`tel:${item.phone}`}
+                    className="flex items-center gap-2 hover:text-[#D4AF37] transition-colors"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    <span>{item.phone}</span>
+                  </a>
+                  <a
+                    href={`mailto:${item.email}`}
+                    className="flex items-center gap-2 min-w-0 hover:text-[#D4AF37] transition-colors"
+                  >
+                    <Mail className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    <span className="break-all">{item.email}</span>
+                  </a>
+                </div>
+              ))}
+            </div>
             <div className="flex items-center gap-3 text-neutral-400">
               <InstagramAccountSelector
                 className="p-2 rounded-full bg-white/5 hover:bg-[#D4AF37] hover:text-black transition-all"
@@ -44,6 +68,12 @@ export const Footer: React.FC = () => {
               >
                 <InstagramIcon size={16} />
               </InstagramAccountSelector>
+              <WhatsAppAccountSelector
+                className="p-2 rounded-full bg-white/5 hover:bg-[#D4AF37] hover:text-black transition-all"
+                ariaLabel="WhatsApp"
+              >
+                <WhatsAppIcon size={16} />
+              </WhatsAppAccountSelector>
               <a href={SOCIAL_LINKS.youtube} target="_blank" rel="noopener noreferrer" className="p-2 rounded-full bg-white/5 hover:bg-[#D4AF37] hover:text-black transition-all" aria-label="YouTube">
                 <YoutubeIcon size={16} />
               </a>
@@ -126,7 +156,7 @@ export const Footer: React.FC = () => {
 
         {/* Bottom Bar */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-neutral-500 gap-4">
-          <p>© {new Date().getFullYear()} {SITE_NAME} — Arjun Sharma. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} MR PHOTOWALA &amp; KINNU CLICKS. All rights reserved.</p>
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-6">
             <a href="#privacy" className="hover:text-neutral-400 transition-colors">Privacy Policy</a>
             <span>•</span>

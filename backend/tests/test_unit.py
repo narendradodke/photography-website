@@ -293,7 +293,7 @@ def test_public_endpoints():
     t = data.get_testimonials()
     assert len(t) >= 3
     s = data.get_public_settings()
-    assert s.get("site_name") == "LensFrame"
+    assert s.get("site_name") == "MR PHOTOWALA & KINNU CLICKS"
 
 def test_last_superadmin_protection():
     from fastapi import HTTPException

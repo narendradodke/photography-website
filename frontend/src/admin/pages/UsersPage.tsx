@@ -291,7 +291,7 @@ export const UsersPage: React.FC = () => {
                 required
                 value={formUsername}
                 onChange={(e) => setFormUsername(e.target.value)}
-                placeholder="e.g. arjun_studio"
+                placeholder="e.g. studio_editor"
                 className="w-full bg-[#181818] border border-neutral-700 text-white px-3.5 py-2.5 text-xs rounded focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
@@ -305,7 +305,7 @@ export const UsersPage: React.FC = () => {
               type="text"
               value={formFullName}
               onChange={(e) => setFormFullName(e.target.value)}
-              placeholder="e.g. Arjun Sharma"
+              placeholder="e.g. Studio Manager"
               className="w-full bg-[#181818] border border-neutral-700 text-white px-3.5 py-2.5 text-xs rounded focus:outline-none focus:border-[#D4AF37]"
             />
           </div>
@@ -319,7 +319,7 @@ export const UsersPage: React.FC = () => {
               required
               value={formEmail}
               onChange={(e) => setFormEmail(e.target.value)}
-              placeholder="e.g. arjun@lensframe.com"
+              placeholder="e.g. mrphotowala@gmail.com"
               className="w-full bg-[#181818] border border-neutral-700 text-white px-3.5 py-2.5 text-xs rounded focus:outline-none focus:border-[#D4AF37]"
             />
           </div>

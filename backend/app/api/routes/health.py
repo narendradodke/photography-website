@@ -1,4 +1,4 @@
-﻿from fastapi import APIRouter
+from fastapi import APIRouter
 
 router = APIRouter()
 
@@ -6,6 +6,6 @@ router = APIRouter()
 def health_check():
     return {
         "status": "healthy",
-        "service": "LensFrame API",
-        "photographer": "Arjun Sharma"
+        "service": "MR PHOTOWALA & KINNU CLICKS API",
+        "photographer": "MR PHOTOWALA & KINNU CLICKS"
     }
