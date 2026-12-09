@@ -177,7 +177,7 @@ export const SettingsPage: React.FC = () => {
                     </label>
                     <input
                       type="text"
-                      value={settings.site_name || 'LensFrame'}
+                      value={settings.site_name || 'MR PHOTOWALA & KINNU CLICKS'}
                       onChange={(e) => handleChange('site_name', e.target.value)}
                       className="w-full bg-[#181818] border border-neutral-700 text-white px-3.5 py-2.5 text-xs rounded focus:outline-none focus:border-[#D4AF37]"
                     />
@@ -189,7 +189,7 @@ export const SettingsPage: React.FC = () => {
                     </label>
                     <input
                       type="text"
-                      value={settings.photographer_name || 'Arjun Sharma'}
+                      value={settings.photographer_name || 'MR PHOTOWALA & KINNU CLICKS'}
                       onChange={(e) => handleChange('photographer_name', e.target.value)}
                       className="w-full bg-[#181818] border border-neutral-700 text-white px-3.5 py-2.5 text-xs rounded focus:outline-none focus:border-[#D4AF37]"
                     />
@@ -215,7 +215,7 @@ export const SettingsPage: React.FC = () => {
                     </label>
                     <input
                       type="text"
-                      value={settings.phone || '+91 98765 43210'}
+                      value={settings.phone || '7389963049'}
                       onChange={(e) => handleChange('phone', e.target.value)}
                       className="w-full bg-[#181818] border border-neutral-700 text-white px-3.5 py-2.5 text-xs rounded focus:outline-none focus:border-[#D4AF37]"
                     />
@@ -227,7 +227,7 @@ export const SettingsPage: React.FC = () => {
                     </label>
                     <input
                       type="email"
-                      value={settings.email || 'arjun@lensframe.com'}
+                      value={settings.email || 'mrphotowala@gmail.com'}
                       onChange={(e) => handleChange('email', e.target.value)}
                       className="w-full bg-[#181818] border border-neutral-700 text-white px-3.5 py-2.5 text-xs rounded focus:outline-none focus:border-[#D4AF37]"
                     />
@@ -348,9 +348,9 @@ export const SettingsPage: React.FC = () => {
                     </label>
                     <input
                       type="text"
-                      value={settings.whatsapp || '+919876543210'}
+                      value={settings.whatsapp || '+917389963049'}
                       onChange={(e) => handleChange('whatsapp', e.target.value)}
-                      placeholder="+919876543210"
+                      placeholder="+917389963049"
                       className="w-full bg-[#181818] border border-neutral-700 text-white px-3.5 py-2.5 text-xs rounded focus:outline-none focus:border-[#D4AF37]"
                     />
                   </div>
@@ -453,7 +453,7 @@ export const SettingsPage: React.FC = () => {
                   </label>
                   <input
                     type="text"
-                    value={settings.meta_title || 'LensFrame — Arjun Sharma Photography'}
+                    value={settings.meta_title || 'MR PHOTOWALA & KINNU CLICKS Photography'}
                     onChange={(e) => handleChange('meta_title', e.target.value)}
                     className="w-full bg-[#181818] border border-neutral-700 text-white px-3.5 py-2.5 text-xs rounded focus:outline-none focus:border-[#D4AF37]"
                   />
@@ -525,7 +525,7 @@ export const SettingsPage: React.FC = () => {
                   </label>
                   <input
                     type="email"
-                    value={settings.notify_email || 'arjun@lensframe.com'}
+                    value={settings.notify_email || 'mrphotowala@gmail.com'}
                     onChange={(e) => handleChange('notify_email', e.target.value)}
                     className="w-full bg-[#181818] border border-neutral-700 text-white px-3.5 py-2.5 text-xs rounded focus:outline-none focus:border-[#D4AF37]"
                   />

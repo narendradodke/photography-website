@@ -143,7 +143,7 @@ export const Booking: React.FC = () => {
                   <div className="relative">
                     <input
                       {...register('full_name')}
-                      placeholder="e.g. Arjun & Riya Sharma"
+                      placeholder="e.g. Rohan & Ananya Verma"
                       className="w-full bg-[#1C1C1C] dark:bg-[#1C1C1C] light:bg-white border border-neutral-700 dark:border-neutral-700 light:border-neutral-300 text-white dark:text-white light:text-neutral-900 px-4 py-3 text-sm focus:outline-none focus:border-[#D4AF37] rounded-none"
                     />
                     <User className="absolute right-3.5 top-3.5 w-4 h-4 text-neutral-500" />

@@ -135,7 +135,7 @@ export const Contact: React.FC = () => {
                 <CheckCircle2 className="w-12 h-12 text-[#D4AF37] mx-auto" />
                 <h3 className="font-serif text-2xl text-white dark:text-white light:text-neutral-900">Message Received</h3>
                 <p className="text-xs text-neutral-400 dark:text-neutral-400 light:text-neutral-600 max-w-sm mx-auto">
-                  Thank you for reaching out. Arjun will review your note and respond within 24 hours.
+                  Thank you for reaching out. Our team will review your note and respond within 24 hours.
                 </p>
                 <button
                   onClick={() => setSent(false)}

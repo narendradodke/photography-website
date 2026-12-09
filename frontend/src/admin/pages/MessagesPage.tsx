@@ -265,7 +265,7 @@ export const MessagesPage: React.FC = () => {
 
               <a
                 href={`mailto:${selectedMsg.email}?subject=${encodeURIComponent(
-                  'LensFrame Photography · Follow-up on your inquiry'
+                  'MR PHOTOWALA & KINNU CLICKS · Follow-up on your inquiry'
                 )}`}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded bg-[#D4AF37] hover:bg-[#E6C558] text-black font-semibold text-xs uppercase tracking-wider transition-all shadow-md self-start sm:self-auto"
               >

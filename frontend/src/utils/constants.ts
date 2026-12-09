@@ -1,7 +1,7 @@
 import type { NavItem } from '../types/common';
 
-export const SITE_NAME = 'LensFrame';
-export const PHOTOGRAPHER_NAME = 'Arjun Sharma';
+export const SITE_NAME = 'MR PHOTOWALA & KINNU CLICKS';
+export const PHOTOGRAPHER_NAME = 'MR PHOTOWALA & KINNU CLICKS';
 export const TAGLINE = 'Capture · Create · Forever';
 
 export const NAV_LINKS: NavItem[] = [
@@ -25,12 +25,31 @@ export const INSTAGRAM_ACCOUNTS: InstagramAccount[] = [
   {
     brand: 'MR PHOTOWALA',
     username: '@_mr_photowala',
-    url: 'https://www.instagram.com/_mr_photowala?evlk=MTZ0bjdldDJuaDRwdQ==',
+    url: 'https://www.instagram.com/_mr_photowala/',
   },
   {
     brand: 'KINNU CLICKS',
     username: '@kinnu__clicks__01',
-    url: 'https://www.instagram.com/kinnu__clicks__01?fqnt=MXBqeWI4aXgxOXNnMQ==',
+    url: 'https://www.instagram.com/kinnu__clicks__01/',
+  },
+];
+
+export interface WhatsAppAccount {
+  brand: string;
+  phone: string;
+  url: string;
+}
+
+export const WHATSAPP_ACCOUNTS: WhatsAppAccount[] = [
+  {
+    brand: 'MR PHOTOWALA',
+    phone: '7389963049',
+    url: 'https://wa.me/917389968049',
+  },
+  {
+    brand: 'KINNU CLICKS',
+    phone: '9770898047',
+    url: 'https://wa.me/919770898047',
   },
 ];
 
@@ -41,10 +60,32 @@ export const SOCIAL_LINKS = {
   twitter: 'https://twitter.com',
 };
 
+export interface BrandContact {
+  brand: string;
+  phone: string;
+  email: string;
+  instagramUrl: string;
+}
+
+export const BRAND_CONTACTS: BrandContact[] = [
+  {
+    brand: 'MR PHOTOWALA',
+    phone: '7389963049',
+    email: 'mrphotowala@gmail.com',
+    instagramUrl: 'https://www.instagram.com/_mr_photowala/',
+  },
+  {
+    brand: 'KINNU CLICKS',
+    phone: '9770898047',
+    email: 'kinnuclicks@gmail.com',
+    instagramUrl: 'https://www.instagram.com/kinnu__clicks__01/',
+  },
+];
+
 export const CONTACT_INFO = {
-  phone: '+91 98765 43210',
+  phone: '7389963049',
   hours: 'Mon - Sun, 9:00 AM - 8:00 PM',
-  email: 'arjun@lensframe.com',
+  email: 'mrphotowala@gmail.com',
   responseNote: 'We reply within 24 hours',
   location: 'Indore, Madhya Pradesh',
   availability: 'Available Pan-India & Destinations Worldwide',

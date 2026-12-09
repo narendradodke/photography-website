@@ -4,7 +4,7 @@ import { Camera, Lock, User, Eye, EyeOff, ShieldCheck, ArrowRight } from 'lucide
 import { useAdminAuthStore } from '../store/authStore';
 import { useAdminThemeStore } from '../store/themeStore';
 import { AdminThemeToggle } from '../components/AdminThemeToggle';
-import { PHOTOGRAPHER_NAME, TAGLINE } from '../../utils/constants';
+import { TAGLINE } from '../../utils/constants';
 
 export const AdminLoginPage: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -47,9 +47,6 @@ export const AdminLoginPage: React.FC = () => {
             <span>MR PHOTOWALA</span>
             <span>&amp; KINNU CLICKS</span>
           </h1>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-[#D4AF37] font-semibold">
-            {PHOTOGRAPHER_NAME} · Admin Workspace
-          </p>
           <p className="text-xs text-neutral-500 mt-2 tracking-wide font-sans">
             {TAGLINE}
           </p>

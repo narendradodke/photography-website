@@ -20,7 +20,7 @@ def create_booking(payload: BookingCreate, request: Request):
         booking_id = storage_service.create_booking(payload.model_dump())
         return BookingResponse(
             success=True,
-            message="Booking enquiry received! Arjun Sharma Studio will contact you within 24 hours to finalize details.",
+            message="Booking enquiry received! MR PHOTOWALA & KINNU CLICKS will contact you within 24 hours to finalize details.",
             booking_id=booking_id
         )
     except Exception as e:
